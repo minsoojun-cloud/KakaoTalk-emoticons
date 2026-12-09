@@ -221,8 +221,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static final List<MoodPreset> MOOD_PRESETS = Arrays.asList(
-            new MoodPreset("real_face_bighead", "🧑", "실사 얼굴 대두 애니", "실제 얼굴 극대화 + 큰 머리 애니", "NEW 실사풍",
-                    "첨부한 사진 속 인물의 실제 얼굴(눈·코·입·얼굴형·피부톤·헤어스타일·안경/선글라스 등 실제 사진의 이목구비와 특징)을 최대한 그대로 살려 닮은꼴을 극대화하고, 머리가 몸보다 훨씬 큰 약 1.8~2등신 대두 비율의 귀엽고 생동감 넘치는 애니메이션 캐릭터 스타일(Big-Head Caricature Anime)로 표현해줘. 얼굴은 실제 인물 그대로 알아보게 유지하면서 각 문구에 맞춰 자연스럽게 표정만 변하고, 작은 애니메이션 스타일 몸통과 과장된 손동작·만화 이펙트가 어우러진 고품질 메신저 스티커로 완성해줘."),
+            new MoodPreset("real_face_bighead", "📸", "실사 처럼", "실제 얼굴 표정 변화 + 귀여운 몸통", "NEW 실사",
+                    "얼굴 부분은 절대 애니메이션이나 만화 그림체로 바꾸지 말고, 첨부한 사진 속 실제 인물의 사진 얼굴(Photorealistic Real Face: 실제 눈·코·입·피부 질감·헤어·안경/선글라스)을 그대로 유지하면서 각 이모티콘 프롬프트와 상황에 맞게 실제 사람의 자연스럽고 생생한 표정(활짝 웃기, 울상, 놀람, 윙크, 진지함, 뿌듯함 등)으로 변경해줘. 얼굴은 실사 사진 그대로 살리면서 머리를 크게 강조한 귀여운 약 1.8~2등신 비율의 작은 몸통·포즈·소품·이펙트를 조화롭게 합성해 고품질 메신저 이모티콘으로 완성해줘."),
             new MoodPreset("cute", "🥰", "귀엽게", "동글동글 친근한 일상 SD", "인기 1위",
                     "귀엽고 친근한 2D 카카오톡 스타일(동글동글한 2.5등신 비율과 발그레한 볼터치)로 표현해줘. 전체적으로 밝고 사랑스럽고 친근한 데일리 메신저 이모티콘 느낌으로 완성해줘."),
             new MoodPreset("energetic", "🎉", "발랄하게", "하이텐션 & 리액션 폭발", "텐션 업",
@@ -529,7 +529,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.2 (API 36 · Nano Banana 3)");
+        subTv.setText("단계별 탭 마법사 · v4.3 (API 36 · Nano Banana 3)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1132,9 +1132,9 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(themeCard, cardMarginParams());
 
-        // Mood Selector Card (11 Presets including Real-Face Big-Head Anime)
+        // Mood Selector Card (11 Presets including '실사 처럼')
         LinearLayout moodCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        moodCard.addView(createSectionHeader("2-2", "전체 스티커 화풍·분위기 선택", "실사 대두 애니 포함 11종"));
+        moodCard.addView(createSectionHeader("2-2", "전체 스티커 화풍·분위기 선택", "실사 처럼 포함 11종"));
 
         GridLayout moodGrid = new GridLayout(this);
         moodGrid.setColumnCount(2);
@@ -1634,7 +1634,7 @@ public class MainActivity extends AppCompatActivity {
         switchBgRow.addView(swTransBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
         resultContentCard.addView(switchBgRow, sbrLp);
 
-        // 3x5 Sheet Preview
+        // 3x5 Sheet Preview (tappable for full original sheet view)
         sheetPreviewContainer = new FrameLayout(this);
         sheetPreviewContainer.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams spcLp = new LinearLayout.LayoutParams(
@@ -1642,9 +1642,48 @@ public class MainActivity extends AppCompatActivity {
         spcLp.topMargin = dp(10);
         resultSheetImageView = new ImageView(this);
         resultSheetImageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        resultSheetImageView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lastSliceResult != null) {
+                    openOriginalSheetViewerDialog(lastSliceResult);
+                }
+            }
+        });
         sheetPreviewContainer.addView(resultSheetImageView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         resultContentCard.addView(sheetPreviewContainer, spcLp);
+
+        // Prominent Button: View Each Sticker 1-by-1 in Original Size
+        Button inspectOriginalBtn = new Button(this);
+        inspectOriginalBtn.setText("🔍 개별 이모티콘 원본 사이즈로 하나씩 확인하기 (1 / 15)");
+        inspectOriginalBtn.setAllCaps(false);
+        setScaledSp(inspectOriginalBtn, 12.5f);
+        inspectOriginalBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        inspectOriginalBtn.setTextColor(Color.WHITE);
+        inspectOriginalBtn.setBackground(roundedBox(Color.parseColor("#2563EB"), 0, 0, 12));
+        inspectOriginalBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (lastSliceResult != null && !lastSliceResult.stickers.isEmpty()) {
+                    openStickerOriginalViewerDialog(lastSliceResult, 0);
+                }
+            }
+        });
+        LinearLayout.LayoutParams iobLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        iobLp.topMargin = dp(10);
+        resultContentCard.addView(inspectOriginalBtn, iobLp);
+
+        TextView tapHintTv = new TextView(this);
+        tapHintTv.setText("👆 아래 개별 이모티콘을 터치하면 원본 해상도로 하나씩 크게 볼 수 있습니다.");
+        setScaledSp(tapHintTv, 11f);
+        tapHintTv.setTextColor(COLOR_TEXT_SUB);
+        tapHintTv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams thLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        thLp.topMargin = dp(6);
+        resultContentCard.addView(tapHintTv, thLp);
 
         // 15 Individual Stickers Grid
         resultStickersGrid = new GridLayout(this);
@@ -2332,10 +2371,14 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String characterRule = "real_face_bighead".equals(selectedMoodId)
-                ? "5. [핵심 - 실제 얼굴 보존 + 대두 애니메이션 비율]: 단순 만화 캐릭터로 바꾸지 말고, 첨부한 사진 속 실제 인물의 얼굴(이목구비, 눈매, 코, 입, 피부톤, 헤어스타일, 안경/선글라스, 실제 인상)을 최대한 그대로 살려 누가 봐도 사진 속 본인임을 즉시 알아볼 수 있게 표현해줘. 단, 머리 크기를 몸통보다 훨씬 크게(약 1.8~2등신 대두 비율) 과장하고, 작은 애니메이션 스타일 몸통·의상·표정·제스처를 결합해 15개 모두 동일 인물로 통일감 있게 그려줘.\n"
+                ? "5. [핵심 - 실제 사진 얼굴(Photorealistic Face) 유지 + 프롬프트 맞춤 실제 표정 변화]: 얼굴 부분은 절대 애니메이션·만화·카툰 그림체로 그리지 말고, 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)을 그대로 유지하면서 15개 각 이모티콘의 문구와 상황 프롬프트에 맞게 실제 사람의 자연스러운 표정(활짝 웃기, 눈물 흘리며 웃기, 울상, 놀람, 윙크, 파이팅, 하품, 뿌듯한 미소 등)으로 생생하게 변화시켜줘. 얼굴은 실제 사진처럼 유지하고 몸통은 머리가 큰 귀여운 비율(약 1.8~2등신)로 포즈와 소품을 표현해 15개 모두 동일 인물임이 한눈에 보이게 완성해줘.\n"
                 : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, 15개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘.\n";
 
-        return "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 카카오톡 스타일 이모티콘 시트를 제작해줘.\n"
+        String introLine = "real_face_bighead".equals(selectedMoodId)
+                ? "첨부한 사진 속 인물의 실제 사진 얼굴을 그대로 살려 '실사 처럼' 스타일의 카카오톡 이모티콘 시트를 제작해줘.\n"
+                : "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 카카오톡 스타일 이모티콘 시트를 제작해줘.\n";
+
+        return introLine
                 + moodDesc + "\n\n"
                 + "[필수 레이아웃 규칙 - 절대 엄수]\n"
                 + "1. 배경은 순수 흰색(#FFFFFF)으로 하고, 격자 선 없이 충분한 흰색 여백을 두어 미니멀한 메신저 스티커 미리보기 레이아웃으로 구성해줘.\n"
@@ -2604,6 +2647,7 @@ public class MainActivity extends AppCompatActivity {
 
         resultStickersGrid.removeAllViews();
         for (int i = 0; i < sr.stickers.size(); i++) {
+            final int stickerIdx = i;
             final OnDeviceStickerEngine.SlicedSticker st = sr.stickers.get(i);
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
@@ -2619,11 +2663,17 @@ public class MainActivity extends AppCompatActivity {
             }
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            Bitmap sBmp = BitmapFactory.decodeByteArray(st.pngBytes, 0, st.pngBytes.length);
+            Bitmap sBmp = BitmapFactory.decodeByteArray(st.originalPngBytes, 0, st.originalPngBytes.length);
             iv.setImageBitmap(sBmp);
             imgWrap.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            cell.addView(imgWrap, new LinearLayout.LayoutParams(dp(86), dp(86)));
+            imgWrap.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    openStickerOriginalViewerDialog(sr, stickerIdx);
+                }
+            });
+            cell.addView(imgWrap, new LinearLayout.LayoutParams(dp(92), dp(92)));
 
             TextView pTv = new TextView(this);
             pTv.setText(st.phrase);
@@ -2683,6 +2733,207 @@ public class MainActivity extends AppCompatActivity {
         resendEmailInput.setText(emailInput.getText().toString().trim());
         refreshStepTabsUi();
         refreshBottomBarForTab(currentTab);
+    }
+
+    private void openStickerOriginalViewerDialog(final OnDeviceStickerEngine.SliceResult sr, int initialIndex) {
+        if (sr == null || sr.stickers == null || sr.stickers.isEmpty()) return;
+        final int[] curIdx = new int[]{Math.max(0, Math.min(initialIndex, sr.stickers.size() - 1))};
+        final boolean isTrans = "transparent".equalsIgnoreCase(sr.bgMode);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(14), dp(16), dp(14));
+        root.setBackgroundColor(Color.WHITE);
+
+        // Top header row: index & phrase & resolution info
+        final TextView titleTv = new TextView(this);
+        setScaledSp(titleTv, 15.5f);
+        titleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        titleTv.setTextColor(COLOR_KAKAO_BROWN);
+        titleTv.setGravity(Gravity.CENTER);
+        root.addView(titleTv);
+
+        final TextView metaTv = new TextView(this);
+        setScaledSp(metaTv, 11.5f);
+        metaTv.setTextColor(COLOR_TEXT_SUB);
+        metaTv.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mLp.topMargin = dp(2);
+        mLp.bottomMargin = dp(10);
+        root.addView(metaTv, mLp);
+
+        // Large original-size image container (ScrollView + HorizontalScrollView for true original pixel viewing)
+        FrameLayout previewBox = new FrameLayout(this);
+        previewBox.setPadding(dp(8), dp(8), dp(8), dp(8));
+        if (isTrans) {
+            previewBox.setBackground(createCheckerboardDrawable());
+        } else {
+            previewBox.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 12));
+        }
+        final ImageView origImageView = new ImageView(this);
+        origImageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        origImageView.setAdjustViewBounds(true);
+        previewBox.addView(origImageView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320));
+        pbLp.bottomMargin = dp(12);
+        root.addView(previewBox, pbLp);
+
+        // Prev / Counter / Next Row
+        LinearLayout navRow = new LinearLayout(this);
+        navRow.setOrientation(LinearLayout.HORIZONTAL);
+        navRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final Button prevBtn = new Button(this);
+        prevBtn.setText("◀ 이전");
+        prevBtn.setAllCaps(false);
+        setScaledSp(prevBtn, 13f);
+        prevBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        prevBtn.setTextColor(COLOR_TEXT_MAIN);
+        prevBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), COLOR_BORDER, 1, 10));
+
+        final TextView counterTv = new TextView(this);
+        setScaledSp(counterTv, 13.5f);
+        counterTv.setTypeface(Typeface.DEFAULT_BOLD);
+        counterTv.setTextColor(COLOR_KAKAO_BROWN);
+        counterTv.setGravity(Gravity.CENTER);
+
+        final Button nextBtn = new Button(this);
+        nextBtn.setText("다음 ▶");
+        nextBtn.setAllCaps(false);
+        setScaledSp(nextBtn, 13f);
+        nextBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        nextBtn.setTextColor(COLOR_KAKAO_BROWN);
+        nextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 10));
+
+        navRow.addView(prevBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        navRow.addView(counterTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
+        navRow.addView(nextBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        LinearLayout.LayoutParams nrLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nrLp.bottomMargin = dp(8);
+        root.addView(navRow, nrLp);
+
+        // Save Original / Share Row
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button saveOrigBtn = new Button(this);
+        saveOrigBtn.setText("💾 원본 사이즈 저장");
+        saveOrigBtn.setAllCaps(false);
+        setScaledSp(saveOrigBtn, 12.5f);
+        saveOrigBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        saveOrigBtn.setTextColor(Color.WHITE);
+        saveOrigBtn.setBackground(roundedBox(Color.parseColor("#10B981"), 0, 0, 10));
+        LinearLayout.LayoutParams soLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        soLp.rightMargin = dp(6);
+        actionRow.addView(saveOrigBtn, soLp);
+
+        Button shareOrigBtn = new Button(this);
+        shareOrigBtn.setText("📤 이 스티커 공유");
+        shareOrigBtn.setAllCaps(false);
+        setScaledSp(shareOrigBtn, 12.5f);
+        shareOrigBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        shareOrigBtn.setTextColor(COLOR_KAKAO_YELLOW);
+        shareOrigBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
+        actionRow.addView(shareOrigBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        root.addView(actionRow);
+
+        final Runnable refreshViewer = new Runnable() {
+            @Override
+            public void run() {
+                OnDeviceStickerEngine.SlicedSticker st = sr.stickers.get(curIdx[0]);
+                titleTv.setText("#" + st.index + "  " + st.phrase);
+                metaTv.setText("원본 해상도: " + st.originalWidth + "×" + st.originalHeight + " px  ·  출력 설정: " + sr.stickerSize + "×" + sr.stickerSize + " px");
+                counterTv.setText((curIdx[0] + 1) + " / " + sr.stickers.size());
+                Bitmap origBmp = BitmapFactory.decodeByteArray(st.originalPngBytes, 0, st.originalPngBytes.length);
+                origImageView.setImageBitmap(origBmp);
+                prevBtn.setEnabled(curIdx[0] > 0);
+                prevBtn.setAlpha(curIdx[0] > 0 ? 1.0f : 0.4f);
+                nextBtn.setEnabled(curIdx[0] < sr.stickers.size() - 1);
+                nextBtn.setAlpha(curIdx[0] < sr.stickers.size() - 1 ? 1.0f : 0.4f);
+            }
+        };
+
+        prevBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (curIdx[0] > 0) {
+                    curIdx[0]--;
+                    refreshViewer.run();
+                }
+            }
+        });
+        nextBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (curIdx[0] < sr.stickers.size() - 1) {
+                    curIdx[0]++;
+                    refreshViewer.run();
+                }
+            }
+        });
+        saveOrigBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                OnDeviceStickerEngine.SlicedSticker st = sr.stickers.get(curIdx[0]);
+                try {
+                    String origName = "original_" + st.filename;
+                    writeBytesToDownloads(st.originalPngBytes, "image/png", origName);
+                    Toast.makeText(MainActivity.this, "💾 원본 저장 완료: Downloads/KakaoStickers/" + origName, Toast.LENGTH_LONG).show();
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "저장 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        shareOrigBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                OnDeviceStickerEngine.SlicedSticker st = sr.stickers.get(curIdx[0]);
+                shareSingleStickerBytes(st.originalPngBytes, "original_" + st.filename, st.phrase);
+            }
+        });
+
+        refreshViewer.run();
+
+        new AlertDialog.Builder(this)
+                .setView(root)
+                .setPositiveButton("닫기", null)
+                .show();
+    }
+
+    private void openOriginalSheetViewerDialog(final OnDeviceStickerEngine.SliceResult sr) {
+        if (sr == null || sr.rawSheetPngBytes == null) return;
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(12), dp(12), dp(12));
+        box.setBackgroundColor(Color.WHITE);
+
+        Bitmap rawBmp = BitmapFactory.decodeByteArray(sr.rawSheetPngBytes, 0, sr.rawSheetPngBytes.length);
+        TextView infoTv = new TextView(this);
+        infoTv.setText("전체 3×5 원본 시트 (" + rawBmp.getWidth() + "×" + rawBmp.getHeight() + " px)");
+        setScaledSp(infoTv, 13f);
+        infoTv.setTypeface(Typeface.DEFAULT_BOLD);
+        infoTv.setTextColor(COLOR_KAKAO_BROWN);
+        infoTv.setGravity(Gravity.CENTER);
+        box.addView(infoTv);
+
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setAdjustViewBounds(true);
+        iv.setImageBitmap(rawBmp);
+        LinearLayout.LayoutParams ivLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(420));
+        ivLp.topMargin = dp(8);
+        box.addView(iv, ivLp);
+
+        new AlertDialog.Builder(this)
+                .setView(box)
+                .setPositiveButton("닫기", null)
+                .show();
     }
 
     private void shareSingleStickerBytes(byte[] pngBytes, String filename, String phrase) {

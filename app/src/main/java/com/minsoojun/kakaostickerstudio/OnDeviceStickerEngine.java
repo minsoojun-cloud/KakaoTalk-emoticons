@@ -56,14 +56,20 @@ public class OnDeviceStickerEngine {
         public final String filename;
         public final String phrase;
         public final byte[] pngBytes;
+        public final byte[] originalPngBytes;
+        public final int originalWidth;
+        public final int originalHeight;
         public final String dataUrl;
         public final double sizeKb;
 
-        public SlicedSticker(int index, String filename, String phrase, byte[] pngBytes) {
+        public SlicedSticker(int index, String filename, String phrase, byte[] pngBytes, byte[] originalPngBytes, int originalWidth, int originalHeight) {
             this.index = index;
             this.filename = filename;
             this.phrase = phrase;
             this.pngBytes = pngBytes;
+            this.originalPngBytes = (originalPngBytes != null && originalPngBytes.length > 0) ? originalPngBytes : pngBytes;
+            this.originalWidth = originalWidth;
+            this.originalHeight = originalHeight;
             this.dataUrl = "data:image/png;base64," + Base64.encodeToString(pngBytes, Base64.NO_WRAP);
             this.sizeKb = Math.round((pngBytes.length / 1024.0) * 10.0) / 10.0;
         }
@@ -443,13 +449,17 @@ public class OnDeviceStickerEngine {
                 int y1 = Math.max(y0 + 1, ySplits[r + 1]);
 
                 Bitmap cell = Bitmap.createBitmap(cleaned, x0, y0, x1 - x0, y1 - y0);
+                Bitmap originalSticker = extractOriginalCell(cell, transparent);
                 Bitmap squareSticker = fitCellToSquare(cell, stickerSize, transparent);
 
                 String phrase = (phrases != null && idx < phrases.size()) ? phrases.get(idx) : ("sticker_" + (idx + 1));
                 String safePhrase = sanitizeFilename(phrase);
                 String fname = String.format("%02d_%s.png", idx + 1, safePhrase);
                 byte[] sBytes = bitmapToPngBytes(squareSticker);
-                stickers.add(new SlicedSticker(idx + 1, fname, phrase, sBytes));
+                byte[] origBytes = bitmapToPngBytes(originalSticker);
+                stickers.add(new SlicedSticker(
+                        idx + 1, fname, phrase, sBytes, origBytes,
+                        originalSticker.getWidth(), originalSticker.getHeight()));
             }
         }
 
@@ -526,6 +536,43 @@ public class OnDeviceStickerEngine {
             splits[i] = bestPos;
         }
         return splits;
+    }
+
+    private static Bitmap extractOriginalCell(Bitmap cellRgb, boolean transparent) {
+        int w = cellRgb.getWidth();
+        int h = cellRgb.getHeight();
+        int[] pixels = new int[w * h];
+        cellRgb.getPixels(pixels, 0, w, 0, 0, w, h);
+
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; y++) {
+            int rowOff = y * w;
+            for (int x = 0; x < w; x++) {
+                int c = pixels[rowOff + x];
+                int r = (c >> 16) & 0xFF;
+                int g = (c >> 8) & 0xFF;
+                int b = c & 0xFF;
+                if (r < 242 || g < 242 || b < 242) {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+
+        Bitmap content;
+        if (maxX >= minX && maxY >= minY) {
+            int pad = 8;
+            int x0 = Math.max(0, minX - pad);
+            int y0 = Math.max(0, minY - pad);
+            int x1 = Math.min(w, maxX + 1 + pad);
+            int y1 = Math.min(h, maxY + 1 + pad);
+            content = Bitmap.createBitmap(cellRgb, x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+        } else {
+            content = cellRgb;
+        }
+        return transparent ? removeOuterWhiteToTransparent(content, 240) : content;
     }
 
     private static Bitmap fitCellToSquare(Bitmap cellRgb, int targetSize, boolean transparent) {
