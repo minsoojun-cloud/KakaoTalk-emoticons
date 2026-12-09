@@ -499,6 +499,7 @@ public class MainActivity extends AppCompatActivity {
         rootScreen = new LinearLayout(this);
         rootScreen.setOrientation(LinearLayout.VERTICAL);
         rootScreen.setBackgroundColor(COLOR_BG_GRAY);
+        rootScreen.setFitsSystemWindows(true);
         rootScreen.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -528,7 +529,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.1 (Nano Banana 3)");
+        subTv.setText("단계별 탭 마법사 · v4.2 (API 36 · Nano Banana 3)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);

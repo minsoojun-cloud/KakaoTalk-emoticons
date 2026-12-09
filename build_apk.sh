@@ -22,7 +22,7 @@ cp -f "${PROJECT_DIR}/app/build/outputs/apk/release/app-release.apk" "${APK_OUT}
 cp -f "${PROJECT_DIR}/app/build/outputs/bundle/release/app-release.aab" "${AAB_OUT}"
 
 echo "=== Verifying APK Signature ==="
-"${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify --verbose --print-certs "${APK_OUT}"
+"${ANDROID_HOME}/build-tools/36.1.0/apksigner" verify --verbose --print-certs "${APK_OUT}"
 
 echo "=== Verifying AAB Signature (Google Play Store Bundle) ==="
 jarsigner -verify -verbose -certs "${AAB_OUT}" | tail -n 15
