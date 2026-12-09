@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -64,25 +65,35 @@ import java.util.Map;
 
 /**
  * 100% Pure Native Android UI Activity (Zero WebView, Zero Cloud Run dependency).
- * Version 3.0:
- * - Prominent Gemini API Key setup card at the top
- * - 10 Mood Presets (including 🎣 낚시 테마 and ✈️ 여행 테마)
- * - 3 Theme Modes in Step 3 (💬 기본 일상 테마 / 🎣 낚시 테마 / ✈️ 여행 테마)
- *   with 🐟 Fishing Target Species selector (광어, 참돔, 돌돔, 갈치, 문어, 부리)
- *   and fishing actions + big-catch photo poses
- * - 5 Languages (한국어, English, 日本語, 中文, Español) across all themes
- * - Re-open Share/Email chooser button ("📤 완성된 이모티콘 공유 화면 다시 열기")
- *   available anytime after completion.
+ * Version 4.0 (Google Play Store Release Ready - targetSdk 35 / AAB):
+ * - Dedicated Settings Menu (⚙️ 설정): Gemini API Key, Model Selection, App Font Size Scale (85%/100%/115%/130%),
+ *   and Default Recipient Email / Output Preferences.
+ * - Clean 4-Step Tabbed Wizard UI (instead of a single long scrolling page):
+ *   Tab 0: 1. 📷 사진 (Upload / Camera -> auto-advances to Step 2)
+ *   Tab 1: 2. 🎭 테마 (10 Moods + Fishing/Travel Themes + 6 Fishing Species)
+ *   Tab 2: 3. ✏️ 상세수정 (5 Languages + 15 Editable Phrases & Pose Prompts + BG/Size/Email)
+ *   Tab 3: 4. 🎨 결과 (Preview Grid, Offline White/Transparent Toggle, ZIP Save, Re-open Share Screen)
  */
 public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS_NAME = "kakao_sticker_native_prefs";
     private static final String KEY_GEMINI_API_KEY = "gemini_api_key";
     private static final String KEY_PREFERRED_MODEL = "preferred_model";
+    private static final String KEY_FONT_SCALE = "app_font_scale";
+    private static final String KEY_DEFAULT_EMAIL = "default_recipient_email";
+    private static final String KEY_DEFAULT_BG = "default_bg_mode";
+    private static final String KEY_DEFAULT_SIZE = "default_sticker_size";
+
+    private static final int TAG_BASE_SP = 0x7F0A0001;
 
     private static final int REQ_NATIVE_CAMERA = 1002;
     private static final int REQ_NATIVE_GALLERY = 1003;
     private static final int REQ_PERMISSIONS = 2001;
+
+    private static final int TAB_PHOTO = 0;
+    private static final int TAB_THEME = 1;
+    private static final int TAB_EDIT = 2;
+    private static final int TAB_RESULT = 3;
 
     private static final int COLOR_KAKAO_YELLOW = Color.parseColor("#FEE500");
     private static final int COLOR_KAKAO_BROWN = Color.parseColor("#3C1E1E");
@@ -110,7 +121,7 @@ public class MainActivity extends AppCompatActivity {
             "꿀단지에서 꿀을 떠먹으며 눈이 반짝이는 모습"
     };
 
-    // 2. Fishing Theme 15 scene compositions (낚시하는 모습 + 큰 생선 잡았을 때 사진 포즈 잡는 모습 + 광어/참돔/돌돔/갈치/문어/부리)
+    // 2. Fishing Theme 15 scene compositions
     public static final String[] FISHING_SCENES = new String[]{
             "구명조끼와 낚시 모자를 쓰고 낚싯대와 아이스박스를 메고 신나게 낚시하러 출조하는 모습",
             "물가에서 낚싯대를 두 손으로 잡고 초릿대 끝을 진지하게 응시하며 입질을 기다리는 낚시 모습",
@@ -129,7 +140,7 @@ public class MainActivity extends AppCompatActivity {
             "직접 잡은 싱싱한 생선회 한 접시와 초장을 들고 행복하게 건배하는 모습"
     };
 
-    // 3. Travel Theme 15 scene compositions (설레는 여행 출발 + 명소 인증샷 포즈 + 맛집 + 힐링)
+    // 3. Travel Theme 15 scene compositions
     public static final String[] TRAVEL_SCENES = new String[]{
             "캐리어를 끌고 여권과 비행기 탑승권을 흔들며 설레는 표정으로 공항으로 출발하는 모습",
             "비행기 창가 좌석에 앉아 창밖 구름을 보며 두근두근 설레는 미소를 짓는 모습",
@@ -209,7 +220,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // 10 Mood Presets (8 existing + 🎣 낚시 테마 + ✈️ 여행 테마)
     private static final List<MoodPreset> MOOD_PRESETS = Arrays.asList(
             new MoodPreset("cute", "🥰", "귀엽게", "동글동글 친근한 일상 SD", "인기 1위",
                     "귀엽고 친근한 2D 카카오톡 스타일(동글동글한 2.5등신 비율과 발그레한 볼터치)로 표현해줘. 전체적으로 밝고 사랑스럽고 친근한 데일리 메신저 이모티콘 느낌으로 완성해줘."),
@@ -285,9 +295,16 @@ public class MainActivity extends AppCompatActivity {
             "🧪 gemini-2.0-flash-exp-image-generation (호환용)"
     };
 
+    private static final float[] FONT_SCALES = new float[]{0.85f, 1.0f, 1.15f, 1.30f};
+    private static final String[] FONT_SCALE_LABELS = new String[]{"작게 (85%)", "보통 (100%)", "크게 (115%)", "아주 크게 (130%)"};
+
     // State
+    private int currentTab = TAB_PHOTO;
+    private boolean isSettingsOpen = false;
+    private float currentFontScale = 1.0f;
+
     private String selectedMoodId = "cute";
-    private String selectedThemeId = "default"; // "default", "fishing", "travel"
+    private String selectedThemeId = "default";
     private String selectedFishTarget = FISHING_SPECIES[0];
     private String selectedLanguageId = "ko";
     private String selectedBgMode = "white";
@@ -300,7 +317,7 @@ public class MainActivity extends AppCompatActivity {
     private File cameraPhotoFile;
     private boolean pendingNativeCameraLaunch = false;
 
-    // Cached generation results for instant offline white/transparent switching & re-opening share sheet
+    // Cached generation results
     private Bitmap lastRawSheetBitmap = null;
     private List<String> lastPhrases = new ArrayList<>();
     private String lastMoodLabel = "귀엽게";
@@ -308,18 +325,40 @@ public class MainActivity extends AppCompatActivity {
     private String lastUsedModel = "gemini-3-pro-image-preview";
     private OnDeviceStickerEngine.SliceResult lastSliceResult = null;
 
-    // Native UI References
-    private ScrollView mainScrollView;
+    // Root & Navigation Views
+    private LinearLayout rootScreen;
+    private TextView settingsToggleBtn;
+    private TextView apiMissingBanner;
+    private LinearLayout mainWizardContainer;
+    private ScrollView settingsScreenView;
+
+    private final TextView[] stepTabButtons = new TextView[4];
+    private final ScrollView[] stepPageViews = new ScrollView[4];
+
+    // Bottom Navigation Bar Views
+    private Button bottomPrevBtn;
+    private Button bottomNextBtn;
+
+    // Settings Menu Views
     private EditText apiKeyInput;
     private Spinner modelSpinner;
     private TextView apiKeyStatusView;
+    private final Map<Float, TextView> fontScaleBtnViews = new LinkedHashMap<>();
+    private EditText settingsDefaultEmailInput;
+
+    // Step 0 (Photo) Views
     private ImageView photoPreviewImage;
     private TextView photoPlaceholderText;
+    private TextView photoReadyBadge;
+
+    // Step 1 (Theme & Mood) Views
     private final Map<String, LinearLayout> moodCardViews = new LinkedHashMap<>();
     private EditText customMoodInput;
     private final Map<String, TextView> themeTabViews = new LinkedHashMap<>();
     private LinearLayout fishingSpeciesContainer;
     private final Map<String, TextView> fishingSpeciesChipViews = new LinkedHashMap<>();
+
+    // Step 2 (Detail Edit) Views
     private final Map<String, TextView> langTabViews = new LinkedHashMap<>();
     private final EditText[] phraseInputs = new EditText[15];
     private final EditText[] sceneInputs = new EditText[15];
@@ -332,11 +371,10 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout bgTransparentCard;
     private final Map<Integer, TextView> sizeBtnViews = new LinkedHashMap<>();
     private EditText emailInput;
-    private Button generateBtn;
-    private Button stickyReopenShareBtn;
 
-    // Results section views
-    private LinearLayout resultSectionCard;
+    // Step 3 (Result) Views
+    private LinearLayout resultEmptyStateBox;
+    private LinearLayout resultContentCard;
     private TextView resultMetaBadge;
     private TextView resultStatusBanner;
     private FrameLayout sheetPreviewContainer;
@@ -344,7 +382,7 @@ public class MainActivity extends AppCompatActivity {
     private GridLayout resultStickersGrid;
     private EditText resendEmailInput;
 
-    // Loading dialog views
+    // Loading Dialog Views
     private AlertDialog progressDialog;
     private TextView progressTitleView;
     private TextView progressDescView;
@@ -352,19 +390,58 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        loadInitialFontScaleOnly();
         buildNativeUi();
         loadSavedSettings();
         refreshMoodSelectionUi();
         refreshThemeTabsUi();
         refreshFishingSpeciesChipsUi();
         refreshLanguageTabsUi();
+        refreshBgOptionUi();
+        refreshSizeBtnUi();
+        refreshFontScaleBtnUi();
         refreshPromptIfAuto();
+        updateApiMissingBanner();
+        switchToTab(TAB_PHOTO);
         requestInitialPermissionsIfNeeded();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (isSettingsOpen) {
+            setSettingsVisible(false);
+            return;
+        }
+        if (currentTab > TAB_PHOTO) {
+            switchToTab(currentTab - 1);
+            return;
+        }
+        super.onBackPressed();
     }
 
     private int dp(int value) {
         return Math.round(TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    }
+
+    private void setScaledSp(TextView tv, float baseSp) {
+        tv.setTag(TAG_BASE_SP, baseSp);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, baseSp * currentFontScale);
+    }
+
+    private void applyFontScaleToViewTree(View v) {
+        if (v instanceof TextView) {
+            Object tag = v.getTag(TAG_BASE_SP);
+            if (tag instanceof Float) {
+                ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_SP, ((Float) tag) * currentFontScale);
+            }
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) v;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                applyFontScaleToViewTree(vg.getChildAt(i));
+            }
+        }
     }
 
     private GradientDrawable roundedBox(int fillColor, int strokeColor, int strokeWidthDp, int radiusDp) {
@@ -415,27 +492,27 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void buildNativeUi() {
-        LinearLayout rootScreen = new LinearLayout(this);
+        rootScreen = new LinearLayout(this);
         rootScreen.setOrientation(LinearLayout.VERTICAL);
         rootScreen.setBackgroundColor(COLOR_BG_GRAY);
         rootScreen.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // 1. Top Native App Header Bar (Kakao Yellow)
+        // 1. Top Native App Header Bar (Kakao Yellow + ⚙️ 설정 버튼)
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setBackgroundColor(COLOR_KAKAO_YELLOW);
-        header.setPadding(dp(16), dp(12), dp(16), dp(12));
+        header.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         TextView logoBadge = new TextView(this);
         logoBadge.setText("톡");
         logoBadge.setTextColor(COLOR_KAKAO_YELLOW);
-        logoBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        setScaledSp(logoBadge, 16);
         logoBadge.setTypeface(Typeface.DEFAULT_BOLD);
         logoBadge.setGravity(Gravity.CENTER);
         logoBadge.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
-        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(36), dp(36));
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(34), dp(34));
         logoLp.rightMargin = dp(10);
         header.addView(logoBadge, logoLp);
 
@@ -444,38 +521,194 @@ public class MainActivity extends AppCompatActivity {
         TextView titleTv = new TextView(this);
         titleTv.setText("AI 카카오톡 이모티콘 스튜디오");
         titleTv.setTextColor(COLOR_KAKAO_BROWN);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("100% 독립 실행형 Native 앱 (v3.1 · 문구/포즈 개별 편집)");
+        subTv.setText("단계별 탭 마법사 · v4.0 (Play Store Ready)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
-        subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
         titleCol.addView(subTv);
         header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView pill = new TextView(this);
-        pill.setText("v3.1 Native");
-        pill.setTextColor(COLOR_KAKAO_YELLOW);
-        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        pill.setTypeface(Typeface.DEFAULT_BOLD);
-        pill.setPadding(dp(10), dp(5), dp(10), dp(5));
-        pill.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 99));
-        header.addView(pill);
+        settingsToggleBtn = new TextView(this);
+        settingsToggleBtn.setText("⚙️ 설정");
+        settingsToggleBtn.setTextColor(COLOR_KAKAO_YELLOW);
+        setScaledSp(settingsToggleBtn, 12.5f);
+        settingsToggleBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        settingsToggleBtn.setPadding(dp(12), dp(7), dp(12), dp(7));
+        settingsToggleBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 99));
+        settingsToggleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setSettingsVisible(!isSettingsOpen);
+            }
+        });
+        header.addView(settingsToggleBtn);
 
         rootScreen.addView(header, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // 2. Scrollable Content Area
-        mainScrollView = new ScrollView(this);
-        mainScrollView.setFillViewport(true);
-        LinearLayout contentList = new LinearLayout(this);
-        contentList.setOrientation(LinearLayout.VERTICAL);
-        contentList.setPadding(dp(14), dp(14), dp(14), dp(24));
+        // Optional slim API key missing notice banner (tapping opens Settings)
+        apiMissingBanner = new TextView(this);
+        apiMissingBanner.setText("🔑 Gemini API 키가 설정되지 않았습니다. 여기를 눌러 [⚙️ 설정]에서 입력해 주세요 →");
+        apiMissingBanner.setTextColor(Color.parseColor("#92400E"));
+        apiMissingBanner.setBackgroundColor(Color.parseColor("#FEF3C7"));
+        setScaledSp(apiMissingBanner, 11.5f);
+        apiMissingBanner.setTypeface(Typeface.DEFAULT_BOLD);
+        apiMissingBanner.setPadding(dp(14), dp(8), dp(14), dp(8));
+        apiMissingBanner.setGravity(Gravity.CENTER_VERTICAL);
+        apiMissingBanner.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setSettingsVisible(true);
+            }
+        });
+        rootScreen.addView(apiMissingBanner, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // --- CARD 0: GEMINI API KEY SETTING (Prominent Yellow Highlight Card at Very Top) ---
+        // 2. Main Body Container (switches cleanly between Wizard Tabs and Settings Menu)
+        FrameLayout bodyFrame = new FrameLayout(this);
+
+        // 2-A. Main 4-Step Wizard Container
+        mainWizardContainer = new LinearLayout(this);
+        mainWizardContainer.setOrientation(LinearLayout.VERTICAL);
+
+        // Step Tab Bar
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackgroundColor(Color.WHITE);
+        tabBar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        String[] tabLabels = new String[]{"1. 📷 사진", "2. 🎭 테마", "3. ✏️ 상세수정", "4. 🎨 결과"};
+        for (int i = 0; i < 4; i++) {
+            final int tabIdx = i;
+            TextView tabBtn = new TextView(this);
+            tabBtn.setText(tabLabels[i]);
+            tabBtn.setGravity(Gravity.CENTER);
+            setScaledSp(tabBtn, 11.5f);
+            tabBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            tabBtn.setPadding(dp(4), dp(9), dp(4), dp(9));
+            tabBtn.setSingleLine(true);
+            tabBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchToTab(tabIdx);
+                }
+            });
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i < 3) tLp.rightMargin = dp(5);
+            tabBar.addView(tabBtn, tLp);
+            stepTabButtons[i] = tabBtn;
+        }
+        mainWizardContainer.addView(tabBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Thin divider
+        View divider = new View(this);
+        divider.setBackgroundColor(COLOR_BORDER);
+        mainWizardContainer.addView(divider, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Step Pages Frame
+        FrameLayout pagesFrame = new FrameLayout(this);
+        stepPageViews[TAB_PHOTO] = buildPhotoStepPage();
+        stepPageViews[TAB_THEME] = buildThemeStepPage();
+        stepPageViews[TAB_EDIT] = buildDetailEditStepPage();
+        stepPageViews[TAB_RESULT] = buildResultStepPage();
+
+        for (int i = 0; i < 4; i++) {
+            pagesFrame.addView(stepPageViews[i], new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        mainWizardContainer.addView(pagesFrame, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Sticky Step Navigation Bottom Bar
+        LinearLayout bottomBar = new LinearLayout(this);
+        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
+        bottomBar.setBackgroundColor(Color.WHITE);
+        bottomBar.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        bottomPrevBtn = new Button(this);
+        bottomPrevBtn.setAllCaps(false);
+        setScaledSp(bottomPrevBtn, 13.5f);
+        bottomPrevBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        bottomPrevBtn.setTextColor(COLOR_TEXT_MAIN);
+        bottomPrevBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), Color.parseColor("#CBD5E1"), 1, 14));
+        bottomPrevBtn.setPadding(dp(14), 0, dp(14), 0);
+        LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(50));
+        prevLp.rightMargin = dp(8);
+        bottomBar.addView(bottomPrevBtn, prevLp);
+
+        bottomNextBtn = new Button(this);
+        bottomNextBtn.setAllCaps(false);
+        setScaledSp(bottomNextBtn, 15f);
+        bottomNextBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
+        bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 14));
+        bottomBar.addView(bottomNextBtn, new LinearLayout.LayoutParams(0, dp(50), 1f));
+
+        mainWizardContainer.addView(bottomBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        bodyFrame.addView(mainWizardContainer, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // 2-B. Dedicated Settings Menu Screen (⚙️ 설정)
+        settingsScreenView = buildSettingsScreen();
+        settingsScreenView.setVisibility(View.GONE);
+        bodyFrame.addView(settingsScreenView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        rootScreen.addView(bodyFrame, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setContentView(rootScreen);
+    }
+
+    // ==================== SETTINGS SCREEN (⚙️ 설정 메뉴) ====================
+    private ScrollView buildSettingsScreen() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        sv.setBackgroundColor(COLOR_BG_GRAY);
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(14), dp(14), dp(14), dp(24));
+
+        // Back button bar
+        Button backBtn = new Button(this);
+        backBtn.setText("← 작업 화면으로 돌아가기");
+        backBtn.setAllCaps(false);
+        setScaledSp(backBtn, 13.5f);
+        backBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        backBtn.setTextColor(COLOR_KAKAO_BROWN);
+        backBtn.setBackground(roundedBox(Color.WHITE, COLOR_KAKAO_BROWN, 1, 12));
+        backBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                saveCurrentSettings();
+                setSettingsVisible(false);
+            }
+        });
+        LinearLayout.LayoutParams bbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        bbLp.bottomMargin = dp(12);
+        list.addView(backBtn, bbLp);
+
+        // Settings Card 1: Gemini API Key & Model
         LinearLayout apiCard = createSectionCard("#FEFCE8", "#FACC15");
-        apiCard.addView(createSectionHeader("🔑", "Gemini API 키 설정 (필수 · 기기 내 저장)", "외부 서버 없이 앱 자체 동작"));
+        apiCard.addView(createSectionHeader("🔑", "Gemini API 키 및 모델 설정", "기기 내 안전 저장"));
+
+        TextView apiHint = new TextView(this);
+        apiHint.setText("Google AI Studio(aistudio.google.com/apikey)에서 발급받은 Gemini API 키(AIza...)를 입력하세요. 외부 서버 없이 스마트폰에서 직접 Google Gemini API를 호출합니다.");
+        setScaledSp(apiHint, 11.5f);
+        apiHint.setTextColor(Color.parseColor("#713F12"));
+        LinearLayout.LayoutParams ahLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ahLp.bottomMargin = dp(8);
+        apiCard.addView(apiHint, ahLp);
 
         LinearLayout keyInputRow = new LinearLayout(this);
         keyInputRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -485,7 +718,7 @@ public class MainActivity extends AppCompatActivity {
         apiKeyInput.setHint("여기에 Gemini API 키 입력 (AIza...)");
         apiKeyInput.setSingleLine(true);
         apiKeyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        apiKeyInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setScaledSp(apiKeyInput, 13f);
         apiKeyInput.setPadding(dp(12), dp(10), dp(12), dp(10));
         apiKeyInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams keyLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -495,7 +728,7 @@ public class MainActivity extends AppCompatActivity {
         final Button toggleKeyBtn = new Button(this);
         toggleKeyBtn.setText("보기");
         toggleKeyBtn.setAllCaps(false);
-        toggleKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(toggleKeyBtn, 12f);
         toggleKeyBtn.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         toggleKeyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -511,8 +744,18 @@ public class MainActivity extends AppCompatActivity {
                 apiKeyInput.setSelection(apiKeyInput.getText().length());
             }
         });
-        keyInputRow.addView(toggleKeyBtn, new LinearLayout.LayoutParams(dp(64), dp(42)));
+        keyInputRow.addView(toggleKeyBtn, new LinearLayout.LayoutParams(dp(68), dp(44)));
         apiCard.addView(keyInputRow);
+
+        TextView modelLbl = new TextView(this);
+        modelLbl.setText("이미지 생성 모델 선택");
+        setScaledSp(modelLbl, 12f);
+        modelLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        modelLbl.setTextColor(COLOR_TEXT_MAIN);
+        LinearLayout.LayoutParams mlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mlLp.topMargin = dp(10);
+        apiCard.addView(modelLbl, mlLp);
 
         modelSpinner = new Spinner(this);
         ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(
@@ -521,30 +764,31 @@ public class MainActivity extends AppCompatActivity {
         modelSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        spinLp.topMargin = dp(8);
+        spinLp.topMargin = dp(4);
         apiCard.addView(modelSpinner, spinLp);
 
         LinearLayout keyBtnRow = new LinearLayout(this);
         keyBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams keyBtnRowLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        keyBtnRowLp.topMargin = dp(8);
+        keyBtnRowLp.topMargin = dp(10);
 
         Button saveKeyBtn = new Button(this);
-        saveKeyBtn.setText("💾 API 키 기기에 저장");
+        saveKeyBtn.setText("💾 설정 저장");
         saveKeyBtn.setAllCaps(false);
         saveKeyBtn.setTextColor(COLOR_KAKAO_YELLOW);
         saveKeyBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        saveKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setScaledSp(saveKeyBtn, 13f);
         saveKeyBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
         saveKeyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 saveCurrentSettings();
-                showApiKeyStatus(true, "✅ Gemini API 키와 모델 설정이 스마트폰 내부에 저장되었습니다.");
+                updateApiMissingBanner();
+                showApiKeyStatus(true, "✅ Gemini API 키 및 설정이 안전하게 저장되었습니다.");
             }
         });
-        LinearLayout.LayoutParams saveBtnLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams saveBtnLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
         saveBtnLp.rightMargin = dp(6);
         keyBtnRow.addView(saveKeyBtn, saveBtnLp);
 
@@ -553,7 +797,7 @@ public class MainActivity extends AppCompatActivity {
         verifyKeyBtn.setAllCaps(false);
         verifyKeyBtn.setTextColor(COLOR_TEXT_MAIN);
         verifyKeyBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        verifyKeyBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setScaledSp(verifyKeyBtn, 13f);
         verifyKeyBtn.setBackground(roundedBox(Color.WHITE, COLOR_KAKAO_BROWN, 1, 10));
         verifyKeyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -564,6 +808,7 @@ public class MainActivity extends AppCompatActivity {
                     return;
                 }
                 saveCurrentSettings();
+                updateApiMissingBanner();
                 showApiKeyStatus(true, "⏳ Gemini API 서버와 키 유효성을 직접 확인 중입니다...");
                 new Thread(new Runnable() {
                     @Override
@@ -579,11 +824,11 @@ public class MainActivity extends AppCompatActivity {
                 }).start();
             }
         });
-        keyBtnRow.addView(verifyKeyBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        keyBtnRow.addView(verifyKeyBtn, new LinearLayout.LayoutParams(0, dp(44), 1f));
         apiCard.addView(keyBtnRow, keyBtnRowLp);
 
         apiKeyStatusView = new TextView(this);
-        apiKeyStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(apiKeyStatusView, 12f);
         apiKeyStatusView.setPadding(dp(10), dp(8), dp(10), dp(8));
         apiKeyStatusView.setVisibility(View.GONE);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
@@ -591,24 +836,126 @@ public class MainActivity extends AppCompatActivity {
         statusLp.topMargin = dp(8);
         apiCard.addView(apiKeyStatusView, statusLp);
 
-        contentList.addView(apiCard, cardMarginParams());
+        list.addView(apiCard, cardMarginParams());
 
-        // --- CARD 1: PHOTO UPLOAD & CAMERA CAPTURE ---
+        // Settings Card 2: App Font Size Control (글자 크기 변경)
+        LinearLayout fontCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        fontCard.addView(createSectionHeader("🔠", "앱 글자 크기 변경", "즉시 반영"));
+
+        TextView fontDesc = new TextView(this);
+        fontDesc.setText("원하는 글자 크기를 선택하면 앱 전체 화면의 글자 크기가 즉시 조절되어 저장됩니다.");
+        setScaledSp(fontDesc, 11.5f);
+        fontDesc.setTextColor(COLOR_TEXT_SUB);
+        LinearLayout.LayoutParams fdLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fdLp.bottomMargin = dp(10);
+        fontCard.addView(fontDesc, fdLp);
+
+        GridLayout fontGrid = new GridLayout(this);
+        fontGrid.setColumnCount(2);
+        for (int i = 0; i < FONT_SCALES.length; i++) {
+            final float scaleVal = FONT_SCALES[i];
+            TextView fBtn = new TextView(this);
+            fBtn.setText(FONT_SCALE_LABELS[i]);
+            fBtn.setGravity(Gravity.CENTER);
+            setScaledSp(fBtn, 12.5f);
+            fBtn.setTypeface(Typeface.DEFAULT_BOLD);
+            fBtn.setPadding(dp(10), dp(12), dp(10), dp(12));
+            fBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    currentFontScale = scaleVal;
+                    saveCurrentSettings();
+                    refreshFontScaleBtnUi();
+                    applyFontScaleToViewTree(rootScreen);
+                    Toast.makeText(MainActivity.this, "🔠 글자 크기가 적용되었습니다.", Toast.LENGTH_SHORT).show();
+                }
+            });
+            GridLayout.LayoutParams fGlp = new GridLayout.LayoutParams();
+            fGlp.width = 0;
+            fGlp.columnSpec = GridLayout.spec(i % 2, 1, 1f);
+            fGlp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            fontGrid.addView(fBtn, fGlp);
+            fontScaleBtnViews.put(scaleVal, fBtn);
+        }
+        fontCard.addView(fontGrid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(fontCard, cardMarginParams());
+
+        // Settings Card 3: Default Recipient Email
+        LinearLayout emailSettingsCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        emailSettingsCard.addView(createSectionHeader("📧", "기본 수신 이메일 설정", "완성 시 자동 입력"));
+
+        settingsDefaultEmailInput = new EditText(this);
+        settingsDefaultEmailInput.setText("jamesa75@gmail.com");
+        settingsDefaultEmailInput.setHint("기본 수신 이메일 (예: jamesa75@gmail.com)");
+        settingsDefaultEmailInput.setSingleLine(true);
+        settingsDefaultEmailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        setScaledSp(settingsDefaultEmailInput, 13f);
+        settingsDefaultEmailInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        settingsDefaultEmailInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        emailSettingsCard.addView(settingsDefaultEmailInput);
+
+        Button saveEmailBtn = new Button(this);
+        saveEmailBtn.setText("💾 기본 이메일 저장 및 적용");
+        saveEmailBtn.setAllCaps(false);
+        setScaledSp(saveEmailBtn, 13f);
+        saveEmailBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        saveEmailBtn.setTextColor(COLOR_KAKAO_BROWN);
+        saveEmailBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 10));
+        saveEmailBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String defEmail = settingsDefaultEmailInput.getText().toString().trim();
+                if (emailInput != null) emailInput.setText(defEmail);
+                if (resendEmailInput != null) resendEmailInput.setText(defEmail);
+                saveCurrentSettings();
+                Toast.makeText(MainActivity.this, "📧 기본 이메일이 저장되었습니다.", Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams sebLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        sebLp.topMargin = dp(8);
+        emailSettingsCard.addView(saveEmailBtn, sebLp);
+
+        list.addView(emailSettingsCard, cardMarginParams());
+
+        sv.addView(list);
+        return sv;
+    }
+
+    // ==================== TAB 0: 1. 사진 찍기 / 업로드 ====================
+    private ScrollView buildPhotoStepPage() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(14), dp(14), dp(14), dp(24));
+
         LinearLayout photoCard = createSectionCard("#FFFFFF", "#E5E8EB");
         photoCard.addView(createSectionHeader("1", "인물 사진 업로드 / 카메라 촬영", "정면·상반신 권장"));
 
+        TextView guideTv = new TextView(this);
+        guideTv.setText("사진을 선택하거나 촬영하면 자동으로 다음 탭 [2. 🎭 테마 고르기]로 넘어갑니다.");
+        setScaledSp(guideTv, 12f);
+        guideTv.setTextColor(COLOR_TEXT_SUB);
+        LinearLayout.LayoutParams gLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gLp.bottomMargin = dp(10);
+        photoCard.addView(guideTv, gLp);
+
         FrameLayout previewBox = new FrameLayout(this);
-        previewBox.setBackground(roundedBox(Color.parseColor("#F8FAFC"), Color.parseColor("#CBD5E1"), 2, 12));
-        previewBox.setPadding(dp(8), dp(8), dp(8), dp(8));
+        previewBox.setBackground(roundedBox(Color.parseColor("#F8FAFC"), Color.parseColor("#CBD5E1"), 2, 14));
+        previewBox.setPadding(dp(10), dp(10), dp(10), dp(10));
         LinearLayout.LayoutParams previewBoxLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
-        previewBoxLp.bottomMargin = dp(10);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(290));
+        previewBoxLp.bottomMargin = dp(12);
 
         photoPlaceholderText = new TextView(this);
-        photoPlaceholderText.setText("🤳\n사진 앨범에서 선택하거나 카메라로 촬영해 주세요\n(기기 내부에서 인물 중앙 크롭 및 배경 분리 수행)");
+        photoPlaceholderText.setText("🤳\n\n아래 버튼을 눌러 사진 앨범에서 선택하거나\n카메라로 직접 촬영해 주세요\n\n(기기 내부에서 인물 중앙 크롭 및 배경 분리 수행)");
         photoPlaceholderText.setGravity(Gravity.CENTER);
         photoPlaceholderText.setTextColor(COLOR_TEXT_SUB);
-        photoPlaceholderText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setScaledSp(photoPlaceholderText, 13f);
         previewBox.addView(photoPlaceholderText, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -620,12 +967,25 @@ public class MainActivity extends AppCompatActivity {
 
         photoCard.addView(previewBox, previewBoxLp);
 
+        photoReadyBadge = new TextView(this);
+        photoReadyBadge.setText("✅ 사진이 준비되었습니다! 하단 [다음: 2. 테마 고르기 →]를 누르거나 다른 사진으로 교체할 수 있습니다.");
+        setScaledSp(photoReadyBadge, 11.5f);
+        photoReadyBadge.setTextColor(Color.parseColor("#065F46"));
+        photoReadyBadge.setBackground(roundedBox(Color.parseColor("#ECFDF5"), Color.parseColor("#A7F3D0"), 1, 10));
+        photoReadyBadge.setPadding(dp(10), dp(8), dp(10), dp(8));
+        photoReadyBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams prbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        prbLp.bottomMargin = dp(10);
+        photoCard.addView(photoReadyBadge, prbLp);
+
         LinearLayout photoBtns = new LinearLayout(this);
         photoBtns.setOrientation(LinearLayout.HORIZONTAL);
 
         Button galleryBtn = new Button(this);
         galleryBtn.setText("🖼️ 사진 앨범 선택");
         galleryBtn.setAllCaps(false);
+        setScaledSp(galleryBtn, 13.5f);
         galleryBtn.setTypeface(Typeface.DEFAULT_BOLD);
         galleryBtn.setTextColor(COLOR_TEXT_MAIN);
         galleryBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), Color.parseColor("#CBD5E1"), 1, 12));
@@ -635,13 +995,14 @@ public class MainActivity extends AppCompatActivity {
                 launchNativeGalleryPicker();
             }
         });
-        LinearLayout.LayoutParams galLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        LinearLayout.LayoutParams galLp = new LinearLayout.LayoutParams(0, dp(50), 1f);
         galLp.rightMargin = dp(8);
         photoBtns.addView(galleryBtn, galLp);
 
         Button cameraBtn = new Button(this);
         cameraBtn.setText("📷 카메라로 사진 찍기");
         cameraBtn.setAllCaps(false);
+        setScaledSp(cameraBtn, 13.5f);
         cameraBtn.setTypeface(Typeface.DEFAULT_BOLD);
         cameraBtn.setTextColor(COLOR_KAKAO_YELLOW);
         cameraBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 12));
@@ -651,100 +1012,30 @@ public class MainActivity extends AppCompatActivity {
                 launchNativeCameraCapture();
             }
         });
-        photoBtns.addView(cameraBtn, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        photoBtns.addView(cameraBtn, new LinearLayout.LayoutParams(0, dp(50), 1f));
         photoCard.addView(photoBtns);
 
-        contentList.addView(photoCard, cardMarginParams());
+        list.addView(photoCard, cardMarginParams());
+        sv.addView(list);
+        return sv;
+    }
 
-        // --- CARD 2: MOOD SELECTOR (10 PRESETS INCLUDING 🎣 낚시 테마 & ✈️ 여행 테마) ---
-        LinearLayout moodCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        moodCard.addView(createSectionHeader("2", "전체 스티커 분위기 선택", "기존 8종 + 낚시·여행 테마"));
+    // ==================== TAB 1: 2. 테마 및 분위기 고르기 ====================
+    private ScrollView buildThemeStepPage() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(14), dp(14), dp(14), dp(24));
 
-        GridLayout moodGrid = new GridLayout(this);
-        moodGrid.setColumnCount(2);
-        for (int i = 0; i < MOOD_PRESETS.size(); i++) {
-            final MoodPreset mp = MOOD_PRESETS.get(i);
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setPadding(dp(10), dp(10), dp(10), dp(10));
-            item.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    selectedMoodId = mp.id;
-                    refreshMoodSelectionUi();
-                    // Automatically synchronize Step 3 Theme if user picks Fishing or Travel mood
-                    if ("fishing".equals(mp.id)) {
-                        selectThemeMode("fishing");
-                    } else if ("travel".equals(mp.id)) {
-                        selectThemeMode("travel");
-                    } else {
-                        refreshPromptIfAuto();
-                    }
-                }
-            });
-
-            TextView topRow = new TextView(this);
-            topRow.setText(mp.icon + " " + mp.label + "  [" + mp.badge + "]");
-            topRow.setTextColor(COLOR_TEXT_MAIN);
-            topRow.setTypeface(Typeface.DEFAULT_BOLD);
-            topRow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-
-            TextView subRow = new TextView(this);
-            subRow.setText(mp.subtitle);
-            subRow.setTextColor(COLOR_TEXT_SUB);
-            subRow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-
-            item.addView(topRow);
-            item.addView(subRow);
-
-            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
-            glp.width = 0;
-            glp.columnSpec = GridLayout.spec(i % 2, 1, 1f);
-            glp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            moodGrid.addView(item, glp);
-            moodCardViews.put(mp.id, item);
-        }
-        moodCard.addView(moodGrid, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        customMoodInput = new EditText(this);
-        customMoodInput.setHint("추가 분위기 직접 입력 (선택: 예 - 파란 모자 착용, 더 과장된 표정)");
-        customMoodInput.setSingleLine(true);
-        customMoodInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        customMoodInput.setPadding(dp(12), dp(10), dp(12), dp(10));
-        customMoodInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
-        customMoodInput.addTextChangedListener(new SimpleWatcher() {
-            @Override
-            public void onChanged() {
-                refreshPromptIfAuto();
-            }
-        });
-        LinearLayout.LayoutParams cmLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cmLp.topMargin = dp(8);
-        moodCard.addView(customMoodInput, cmLp);
-
-        contentList.addView(moodCard, cardMarginParams());
-
-        // --- CARD 3: 이모티콘 언어 & 15종 문구·포즈 편집 (기존 일상 테마 + 낚시 테마 + 여행 테마) ---
-        LinearLayout langCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        langCard.addView(createSectionHeader("3", "이모티콘 언어 & 15종 문구·포즈 편집", "문구·포즈 모두 직접 수정 가능"));
-
-        // 3-A. Theme Selector Row inside Step 3 (기본 일상 / 낚시 테마 / 여행 테마)
-        TextView themeTitleTv = new TextView(this);
-        themeTitleTv.setText("🎯 문구 및 상황 테마 선택 (선택 시 15종 문구·포즈 자동 전환)");
-        themeTitleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        themeTitleTv.setTypeface(Typeface.DEFAULT_BOLD);
-        themeTitleTv.setTextColor(COLOR_TEXT_MAIN);
-        LinearLayout.LayoutParams ttLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ttLp.bottomMargin = dp(6);
-        langCard.addView(themeTitleTv, ttLp);
+        // Theme Mode Card (일상 / 낚시 / 여행 + 6대 어종)
+        LinearLayout themeCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        themeCard.addView(createSectionHeader("2-1", "이모티콘 상황 테마 선택", "일상 · 낚시 · 여행"));
 
         LinearLayout themeRow = new LinearLayout(this);
         themeRow.setOrientation(LinearLayout.HORIZONTAL);
         String[][] themeDefs = new String[][]{
-                {"default", "💬 기본 일상 테마"},
+                {"default", "💬 기본 일상"},
                 {"fishing", "🎣 낚시 테마"},
                 {"travel", "✈️ 여행 테마"}
         };
@@ -754,9 +1045,9 @@ public class MainActivity extends AppCompatActivity {
             TextView tBtn = new TextView(this);
             tBtn.setText(tLabel);
             tBtn.setGravity(Gravity.CENTER);
-            tBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            setScaledSp(tBtn, 12.5f);
             tBtn.setTypeface(Typeface.DEFAULT_BOLD);
-            tBtn.setPadding(dp(8), dp(9), dp(8), dp(9));
+            tBtn.setPadding(dp(8), dp(11), dp(8), dp(11));
             tBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -775,12 +1066,9 @@ public class MainActivity extends AppCompatActivity {
             themeRow.addView(tBtn, tBtnLp);
             themeTabViews.put(tId, tBtn);
         }
-        LinearLayout.LayoutParams trLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        trLp.bottomMargin = dp(10);
-        langCard.addView(themeRow, trLp);
+        themeCard.addView(themeRow);
 
-        // 3-B. Fishing Target Species Selector Box (광어, 참돔, 돌돔, 갈치, 문어, 부리)
+        // Fishing Target Species Box
         fishingSpeciesContainer = new LinearLayout(this);
         fishingSpeciesContainer.setOrientation(LinearLayout.VERTICAL);
         fishingSpeciesContainer.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -789,14 +1077,14 @@ public class MainActivity extends AppCompatActivity {
 
         TextView fishHeaderTv = new TextView(this);
         fishHeaderTv.setText("🐟 낚시 대상 어종 선택 (광어 · 참돔 · 돌돔 · 갈치 · 문어 · 부리)");
-        fishHeaderTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(fishHeaderTv, 12f);
         fishHeaderTv.setTypeface(Typeface.DEFAULT_BOLD);
         fishHeaderTv.setTextColor(Color.parseColor("#1E3A8A"));
         fishingSpeciesContainer.addView(fishHeaderTv);
 
         TextView fishSubTv = new TextView(this);
-        fishSubTv.setText("기본값은 6대 어종(광어·참돔·돌돔·갈치·문어·부리)이 15개 스티커에 모두 포함되며, 특정 어종을 탭하면 해당 어종 중심 대물 포즈로 문구를 맞춤 전환합니다.");
-        fishSubTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        fishSubTv.setText("기본값은 6대 어종이 모두 포함되며, 특정 어종을 선택하면 해당 어종 대물 인증샷 포즈로 구성합니다.");
+        setScaledSp(fishSubTv, 10.5f);
         fishSubTv.setTextColor(Color.parseColor("#1E40AF"));
         LinearLayout.LayoutParams fSubLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -811,7 +1099,7 @@ public class MainActivity extends AppCompatActivity {
         for (final String sp : FISHING_SPECIES) {
             TextView chip = new TextView(this);
             chip.setText("🐟 " + sp);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            setScaledSp(chip, 11.5f);
             chip.setTypeface(Typeface.DEFAULT_BOLD);
             chip.setPadding(dp(12), dp(6), dp(12), dp(6));
             chip.setOnClickListener(new View.OnClickListener() {
@@ -834,10 +1122,95 @@ public class MainActivity extends AppCompatActivity {
 
         LinearLayout.LayoutParams fscLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        fscLp.bottomMargin = dp(10);
-        langCard.addView(fishingSpeciesContainer, fscLp);
+        fscLp.topMargin = dp(10);
+        themeCard.addView(fishingSpeciesContainer, fscLp);
 
-        // 3-C. Language Auto-Switch Tabs (한국어, English, 日本語, 中文, Español)
+        list.addView(themeCard, cardMarginParams());
+
+        // Mood Selector Card (10 Presets)
+        LinearLayout moodCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        moodCard.addView(createSectionHeader("2-2", "전체 스티커 분위기 선택", "10종 대표 분위기"));
+
+        GridLayout moodGrid = new GridLayout(this);
+        moodGrid.setColumnCount(2);
+        for (int i = 0; i < MOOD_PRESETS.size(); i++) {
+            final MoodPreset mp = MOOD_PRESETS.get(i);
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(dp(10), dp(10), dp(10), dp(10));
+            item.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    selectedMoodId = mp.id;
+                    refreshMoodSelectionUi();
+                    if ("fishing".equals(mp.id)) {
+                        selectThemeMode("fishing");
+                    } else if ("travel".equals(mp.id)) {
+                        selectThemeMode("travel");
+                    } else {
+                        refreshPromptIfAuto();
+                    }
+                }
+            });
+
+            TextView topRow = new TextView(this);
+            topRow.setText(mp.icon + " " + mp.label + " [" + mp.badge + "]");
+            topRow.setTextColor(COLOR_TEXT_MAIN);
+            topRow.setTypeface(Typeface.DEFAULT_BOLD);
+            setScaledSp(topRow, 12f);
+
+            TextView subRow = new TextView(this);
+            subRow.setText(mp.subtitle);
+            subRow.setTextColor(COLOR_TEXT_SUB);
+            setScaledSp(subRow, 10.5f);
+
+            item.addView(topRow);
+            item.addView(subRow);
+
+            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
+            glp.width = 0;
+            glp.columnSpec = GridLayout.spec(i % 2, 1, 1f);
+            glp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            moodGrid.addView(item, glp);
+            moodCardViews.put(mp.id, item);
+        }
+        moodCard.addView(moodGrid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        customMoodInput = new EditText(this);
+        customMoodInput.setHint("추가 분위기 직접 입력 (선택: 예 - 파란 모자 착용, 더 과장된 표정)");
+        customMoodInput.setSingleLine(true);
+        setScaledSp(customMoodInput, 12.5f);
+        customMoodInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        customMoodInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        customMoodInput.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void onChanged() {
+                refreshPromptIfAuto();
+            }
+        });
+        LinearLayout.LayoutParams cmLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cmLp.topMargin = dp(8);
+        moodCard.addView(customMoodInput, cmLp);
+
+        list.addView(moodCard, cardMarginParams());
+        sv.addView(list);
+        return sv;
+    }
+
+    // ==================== TAB 2: 3. 상세 수정 (언어 · 15종 문구/포즈 · 배경/크기/이메일) ====================
+    private ScrollView buildDetailEditStepPage() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(14), dp(14), dp(14), dp(24));
+
+        // 3-1. Language & 15 Phrases/Poses Card
+        LinearLayout langCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        langCard.addView(createSectionHeader("3-1", "이모티콘 언어 & 15종 문구·포즈 편집", "직접 수정 가능"));
+
         HorizontalScrollView langScroll = new HorizontalScrollView(this);
         langScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout langRow = new LinearLayout(this);
@@ -845,7 +1218,7 @@ public class MainActivity extends AppCompatActivity {
         for (final LanguagePreset lp : LANGUAGE_PRESETS) {
             TextView tab = new TextView(this);
             tab.setText(lp.flag + " " + lp.label);
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            setScaledSp(tab, 12.5f);
             tab.setTypeface(Typeface.DEFAULT_BOLD);
             tab.setPadding(dp(14), dp(8), dp(14), dp(8));
             tab.setOnClickListener(new View.OnClickListener() {
@@ -867,10 +1240,10 @@ public class MainActivity extends AppCompatActivity {
         langScroll.addView(langRow);
         LinearLayout.LayoutParams lsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lsLp.bottomMargin = dp(10);
+        lsLp.bottomMargin = dp(8);
         langCard.addView(langScroll, lsLp);
 
-        // 3-D. Pose & Phrase Editing Toolbar (1열 넓게 편집 vs 3열 격자 보기 + 기본값 초기화)
+        // Pose & Phrase Editing Toolbar
         LinearLayout editModeBar = new LinearLayout(this);
         editModeBar.setOrientation(LinearLayout.HORIZONTAL);
         editModeBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -878,24 +1251,24 @@ public class MainActivity extends AppCompatActivity {
         editModeBar.setBackground(roundedBox(Color.parseColor("#FFFBEB"), Color.parseColor("#FDE68A"), 1, 10));
 
         TextView editGuideTv = new TextView(this);
-        editGuideTv.setText("✏️ 각 번호의 [💬출력 글자]와 [🎭포즈 프롬프트]를 모두 직접 수정할 수 있습니다.");
-        editGuideTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        editGuideTv.setText("✏️ 각 번호의 [출력 글자]와 [포즈 프롬프트]를 수정하세요.");
+        setScaledSp(editGuideTv, 11f);
         editGuideTv.setTypeface(Typeface.DEFAULT_BOLD);
         editGuideTv.setTextColor(COLOR_KAKAO_BROWN);
         editModeBar.addView(editGuideTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         final TextView toggleColBtn = new TextView(this);
-        toggleColBtn.setText("📋 1열 넓게 편집");
-        toggleColBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        toggleColBtn.setText("📋 1열 넓게");
+        setScaledSp(toggleColBtn, 11f);
         toggleColBtn.setTypeface(Typeface.DEFAULT_BOLD);
         toggleColBtn.setTextColor(COLOR_KAKAO_YELLOW);
         toggleColBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 8));
-        toggleColBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
+        toggleColBtn.setPadding(dp(9), dp(6), dp(9), dp(6));
         toggleColBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 isSingleColumnPoseEditMode = !isSingleColumnPoseEditMode;
-                toggleColBtn.setText(isSingleColumnPoseEditMode ? "🔢 3열 격자 보기" : "📋 1열 넓게 편집");
+                toggleColBtn.setText(isSingleColumnPoseEditMode ? "🔢 3열 보기" : "📋 1열 넓게");
                 rebuildPhrasesGridColumns();
             }
         });
@@ -906,7 +1279,7 @@ public class MainActivity extends AppCompatActivity {
 
         TextView resetPosesBtn = new TextView(this);
         resetPosesBtn.setText("🔄 초기화");
-        resetPosesBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
+        setScaledSp(resetPosesBtn, 11f);
         resetPosesBtn.setTypeface(Typeface.DEFAULT_BOLD);
         resetPosesBtn.setTextColor(COLOR_TEXT_MAIN);
         resetPosesBtn.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 8));
@@ -915,7 +1288,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onClick(View v) {
                 resetCurrentThemePhrasesAndPoses();
-                Toast.makeText(MainActivity.this, "현재 테마의 기본 문구와 포즈 프롬프트로 초기화되었습니다.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "현재 테마 기본 문구/포즈로 초기화되었습니다.", Toast.LENGTH_SHORT).show();
             }
         });
         LinearLayout.LayoutParams rpbLp = new LinearLayout.LayoutParams(
@@ -947,15 +1320,15 @@ public class MainActivity extends AppCompatActivity {
             cellHeadRow.setGravity(Gravity.CENTER_VERTICAL);
 
             TextView badgeTv = new TextView(this);
-            badgeTv.setText("#" + (i + 1) + " (" + r + "행 " + c + "열)");
-            badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            badgeTv.setText("#" + (i + 1) + " (" + r + "-" + c + ")");
+            setScaledSp(badgeTv, 9.5f);
             badgeTv.setTextColor(COLOR_KAKAO_BROWN);
             badgeTv.setTypeface(Typeface.DEFAULT_BOLD);
             cellHeadRow.addView(badgeTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView expandEditTv = new TextView(this);
-            expandEditTv.setText("🔍크게편집");
-            expandEditTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
+            expandEditTv.setText("🔍크게");
+            setScaledSp(expandEditTv, 9f);
             expandEditTv.setTextColor(Color.parseColor("#2563EB"));
             expandEditTv.setTypeface(Typeface.DEFAULT_BOLD);
             expandEditTv.setPadding(dp(4), dp(2), dp(4), dp(2));
@@ -967,18 +1340,12 @@ public class MainActivity extends AppCompatActivity {
             });
             cellHeadRow.addView(expandEditTv);
 
-            TextView phraseLbl = new TextView(this);
-            phraseLbl.setText("💬 출력 글자:");
-            phraseLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-            phraseLbl.setTextColor(COLOR_TEXT_SUB);
-            phraseLbl.setTypeface(Typeface.DEFAULT_BOLD);
-
             EditText pEdit = new EditText(this);
             pEdit.setText(defaultKo[i]);
-            pEdit.setHint("출력할 글자 입력");
+            pEdit.setHint("출력 글자");
             pEdit.setSingleLine(true);
             pEdit.setGravity(Gravity.CENTER);
-            pEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            setScaledSp(pEdit, 11.5f);
             pEdit.setTypeface(Typeface.DEFAULT_BOLD);
             pEdit.setPadding(dp(4), dp(4), dp(4), dp(4));
             pEdit.setBackground(roundedBox(Color.WHITE, Color.parseColor("#CBD5E1"), 1, 6));
@@ -992,22 +1359,13 @@ public class MainActivity extends AppCompatActivity {
             });
             phraseInputs[i] = pEdit;
 
-            TextView poseLbl = new TextView(this);
-            poseLbl.setText("🎭 포즈/행동 프롬프트 (수정 가능):");
-            poseLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
-            poseLbl.setTextColor(Color.parseColor("#1E40AF"));
-            poseLbl.setTypeface(Typeface.DEFAULT_BOLD);
-            LinearLayout.LayoutParams poseLblLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            poseLblLp.topMargin = dp(4);
-
             EditText sceneEdit = new EditText(this);
             sceneEdit.setText(DEFAULT_SCENES[i]);
-            sceneEdit.setHint("이모티콘 포즈·표정·소품 프롬프트 입력");
+            sceneEdit.setHint("포즈·행동 프롬프트");
             sceneEdit.setMinLines(2);
             sceneEdit.setMaxLines(4);
             sceneEdit.setGravity(Gravity.TOP | Gravity.START);
-            sceneEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+            setScaledSp(sceneEdit, 10f);
             sceneEdit.setTextColor(COLOR_TEXT_MAIN);
             sceneEdit.setPadding(dp(5), dp(4), dp(5), dp(4));
             sceneEdit.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 6));
@@ -1021,11 +1379,13 @@ public class MainActivity extends AppCompatActivity {
             });
             sceneInputs[i] = sceneEdit;
 
+            LinearLayout.LayoutParams sEditLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sEditLp.topMargin = dp(4);
+
             pCell.addView(cellHeadRow);
-            pCell.addView(phraseLbl);
             pCell.addView(pEdit);
-            pCell.addView(poseLbl, poseLblLp);
-            pCell.addView(sceneEdit);
+            pCell.addView(sceneEdit, sEditLp);
 
             phraseCells[i] = pCell;
             GridLayout.LayoutParams pGlp = new GridLayout.LayoutParams();
@@ -1046,8 +1406,8 @@ public class MainActivity extends AppCompatActivity {
         ptLp.topMargin = dp(10);
 
         TextView promptLabel = new TextView(this);
-        promptLabel.setText("✨ 생성 프롬프트 (자동 생성 · 직접 편집 가능)");
-        promptLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        promptLabel.setText("✨ 최종 생성 프롬프트 (자동 생성 · 직접 편집)");
+        setScaledSp(promptLabel, 12f);
         promptLabel.setTypeface(Typeface.DEFAULT_BOLD);
         promptLabel.setTextColor(COLOR_TEXT_MAIN);
         promptToolbar.addView(promptLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1055,16 +1415,16 @@ public class MainActivity extends AppCompatActivity {
         autoPromptCheckBox = new CheckBox(this);
         autoPromptCheckBox.setText("자동 갱신");
         autoPromptCheckBox.setChecked(true);
-        autoPromptCheckBox.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(autoPromptCheckBox, 11f);
         promptToolbar.addView(autoPromptCheckBox);
 
         langCard.addView(promptToolbar, ptLp);
 
         promptEditText = new EditText(this);
-        promptEditText.setMinLines(5);
-        promptEditText.setMaxLines(8);
+        promptEditText.setMinLines(4);
+        promptEditText.setMaxLines(7);
         promptEditText.setGravity(Gravity.TOP | Gravity.START);
-        promptEditText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        setScaledSp(promptEditText, 11.5f);
         promptEditText.setPadding(dp(10), dp(8), dp(10), dp(8));
         promptEditText.setBackground(roundedBox(Color.parseColor("#F8FAFC"), COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams peLp = new LinearLayout.LayoutParams(
@@ -1072,16 +1432,16 @@ public class MainActivity extends AppCompatActivity {
         peLp.topMargin = dp(4);
         langCard.addView(promptEditText, peLp);
 
-        contentList.addView(langCard, cardMarginParams());
+        list.addView(langCard, cardMarginParams());
 
-        // --- CARD 4: BACKGROUND MODE (WHITE vs TRANSPARENT), SIZE & EMAIL ---
+        // 3-2. Output Background, Size & Recipient Email Card
         LinearLayout bgCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        bgCard.addView(createSectionHeader("4", "스티커 배경 선택 & 이메일 자동 발송", "정지형 PNG 전용 (GIF 제외)"));
+        bgCard.addView(createSectionHeader("3-2", "배경 · 크기 · 수신 이메일 설정", "정지형 PNG 전용"));
 
         LinearLayout bgRow = new LinearLayout(this);
         bgRow.setOrientation(LinearLayout.HORIZONTAL);
 
-        bgWhiteCard = createBgOptionCard("⬜ 순수 흰색 배경 (#FFFFFF)", "깔끔한 화이트 사각 스티커", false);
+        bgWhiteCard = createBgOptionCard("⬜ 순수 흰색 배경 (#FFFFFF)", "깔끔한 화이트 스티커", false);
         bgWhiteCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1093,7 +1453,7 @@ public class MainActivity extends AppCompatActivity {
         bwLp.rightMargin = dp(8);
         bgRow.addView(bgWhiteCard, bwLp);
 
-        bgTransparentCard = createBgOptionCard("🏁 투명 배경 (Transparent PNG)", "외곽 흰 배경 제거 투명 PNG", true);
+        bgTransparentCard = createBgOptionCard("🏁 투명 배경 (PNG)", "외곽 흰 배경 제거", true);
         bgTransparentCard.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1103,9 +1463,7 @@ public class MainActivity extends AppCompatActivity {
         });
         bgRow.addView(bgTransparentCard, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         bgCard.addView(bgRow);
-        refreshBgOptionUi();
 
-        // Size buttons
         LinearLayout sizeRow = new LinearLayout(this);
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams srLp = new LinearLayout.LayoutParams(
@@ -1119,7 +1477,7 @@ public class MainActivity extends AppCompatActivity {
             sBtn.setText(sizeLabels[i]);
             sBtn.setGravity(Gravity.CENTER);
             sBtn.setPadding(dp(8), dp(8), dp(8), dp(8));
-            sBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+            setScaledSp(sBtn, 11.5f);
             sBtn.setTypeface(Typeface.DEFAULT_BOLD);
             sBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -1134,25 +1492,23 @@ public class MainActivity extends AppCompatActivity {
             sizeBtnViews.put(sz, sBtn);
         }
         bgCard.addView(sizeRow, srLp);
-        refreshSizeBtnUi();
 
-        // Recipient Email
         TextView emailLabel = new TextView(this);
-        emailLabel.setText("📧 완성물 수신 이메일 주소 (작성 완료 시 공유/이메일 창 자동 실행)");
-        emailLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        emailLabel.setText("📧 완성물 수신 이메일 주소");
+        setScaledSp(emailLabel, 12f);
         emailLabel.setTypeface(Typeface.DEFAULT_BOLD);
         emailLabel.setTextColor(COLOR_TEXT_MAIN);
         LinearLayout.LayoutParams elLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        elLp.topMargin = dp(12);
+        elLp.topMargin = dp(10);
         bgCard.addView(emailLabel, elLp);
 
         emailInput = new EditText(this);
         emailInput.setText("jamesa75@gmail.com");
-        emailInput.setHint("예: jamesa75@gmail.com (비워두어도 완료 후 공유 버튼으로 열기 가능)");
+        emailInput.setHint("예: jamesa75@gmail.com");
         emailInput.setSingleLine(true);
         emailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        emailInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        setScaledSp(emailInput, 13f);
         emailInput.setPadding(dp(12), dp(10), dp(12), dp(10));
         emailInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams eiLp = new LinearLayout.LayoutParams(
@@ -1160,47 +1516,70 @@ public class MainActivity extends AppCompatActivity {
         eiLp.topMargin = dp(4);
         bgCard.addView(emailInput, eiLp);
 
-        contentList.addView(bgCard, cardMarginParams());
+        list.addView(bgCard, cardMarginParams());
+        sv.addView(list);
+        return sv;
+    }
 
-        // --- CARD 5: RESULTS PREVIEW, RE-OPEN SHARE SCREEN BUTTON, INSTANT BG SWITCH, ZIP & EMAIL ---
-        resultSectionCard = createSectionCard("#FFFFFF", "#10B981");
-        resultSectionCard.setVisibility(View.GONE);
+    // ==================== TAB 3: 4. 생성 결과 · 배경 변환 · 공유 ====================
+    private ScrollView buildResultStepPage() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(14), dp(14), dp(14), dp(24));
+
+        // Empty state before first generation
+        resultEmptyStateBox = createSectionCard("#FFFFFF", "#E5E8EB");
+        resultEmptyStateBox.setGravity(Gravity.CENTER);
+        TextView emptyTv = new TextView(this);
+        emptyTv.setText("🎨\n\n아직 생성된 이모티콘이 없습니다.\n1단계(사진) → 2단계(테마) → 3단계(상세 수정) 후\n[🚀 이모티콘 15종 생성 시작]을 눌러주세요!");
+        emptyTv.setGravity(Gravity.CENTER);
+        setScaledSp(emptyTv, 13.5f);
+        emptyTv.setTextColor(COLOR_TEXT_SUB);
+        emptyTv.setPadding(dp(12), dp(24), dp(12), dp(24));
+        resultEmptyStateBox.addView(emptyTv);
+        list.addView(resultEmptyStateBox, cardMarginParams());
+
+        // Results Card
+        resultContentCard = createSectionCard("#FFFFFF", "#10B981");
+        resultContentCard.setVisibility(View.GONE);
 
         LinearLayout resHead = new LinearLayout(this);
         resHead.setOrientation(LinearLayout.HORIZONTAL);
         resHead.setGravity(Gravity.CENTER_VERTICAL);
         TextView resTitle = new TextView(this);
         resTitle.setText("✅ 이모티콘 15종 자체 생성 완료");
-        resTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        setScaledSp(resTitle, 14.5f);
         resTitle.setTypeface(Typeface.DEFAULT_BOLD);
         resTitle.setTextColor(COLOR_KAKAO_BROWN);
         resHead.addView(resTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         resultMetaBadge = new TextView(this);
-        resultMetaBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(resultMetaBadge, 11f);
         resultMetaBadge.setTypeface(Typeface.DEFAULT_BOLD);
         resultMetaBadge.setTextColor(COLOR_KAKAO_YELLOW);
         resultMetaBadge.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 99));
         resultMetaBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
         resHead.addView(resultMetaBadge);
-        resultSectionCard.addView(resHead);
+        resultContentCard.addView(resHead);
 
         resultStatusBanner = new TextView(this);
-        resultStatusBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(resultStatusBanner, 12f);
         resultStatusBanner.setPadding(dp(10), dp(8), dp(10), dp(8));
         resultStatusBanner.setBackground(roundedBox(Color.parseColor("#ECFDF5"), Color.parseColor("#A7F3D0"), 1, 8));
         resultStatusBanner.setTextColor(Color.parseColor("#065F46"));
         LinearLayout.LayoutParams rsbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rsbLp.topMargin = dp(8);
-        resultSectionCard.addView(resultStatusBanner, rsbLp);
+        resultContentCard.addView(resultStatusBanner, rsbLp);
 
-        // PROMINENT TOP BUTTON TO RE-OPEN THE COMPLETION SHARE / EMAIL SCREEN ANYTIME
+        // Prominent Re-open Share / Email Screen Button
         Button reopenShareTopBtn = new Button(this);
         reopenShareTopBtn.setText("📤 완성 후 나온 전체 공유 / 이메일 화면 다시 열기");
         reopenShareTopBtn.setAllCaps(false);
         reopenShareTopBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        reopenShareTopBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        setScaledSp(reopenShareTopBtn, 13.5f);
         reopenShareTopBtn.setTextColor(COLOR_KAKAO_BROWN);
         reopenShareTopBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 2, 12));
         reopenShareTopBtn.setOnClickListener(new View.OnClickListener() {
@@ -1212,7 +1591,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams rstLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         rstLp.topMargin = dp(10);
-        resultSectionCard.addView(reopenShareTopBtn, rstLp);
+        resultContentCard.addView(reopenShareTopBtn, rstLp);
 
         // Instant Offline BG Switch Buttons
         LinearLayout switchBgRow = new LinearLayout(this);
@@ -1222,9 +1601,9 @@ public class MainActivity extends AppCompatActivity {
         sbrLp.topMargin = dp(10);
 
         Button swWhiteBtn = new Button(this);
-        swWhiteBtn.setText("⬜ 흰색 배경으로 즉시 변환");
+        swWhiteBtn.setText("⬜ 흰색 배경 변환");
         swWhiteBtn.setAllCaps(false);
-        swWhiteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(swWhiteBtn, 12f);
         swWhiteBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), COLOR_BORDER, 1, 10));
         swWhiteBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1232,14 +1611,14 @@ public class MainActivity extends AppCompatActivity {
                 reprocessBgOffline("white");
             }
         });
-        LinearLayout.LayoutParams swwLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        LinearLayout.LayoutParams swwLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
         swwLp.rightMargin = dp(6);
         switchBgRow.addView(swWhiteBtn, swwLp);
 
         Button swTransBtn = new Button(this);
-        swTransBtn.setText("🏁 투명 배경으로 즉시 변환");
+        swTransBtn.setText("🏁 투명 배경 변환");
         swTransBtn.setAllCaps(false);
-        swTransBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        setScaledSp(swTransBtn, 12f);
         swTransBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), COLOR_BORDER, 1, 10));
         swTransBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1247,20 +1626,20 @@ public class MainActivity extends AppCompatActivity {
                 reprocessBgOffline("transparent");
             }
         });
-        switchBgRow.addView(swTransBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
-        resultSectionCard.addView(switchBgRow, sbrLp);
+        switchBgRow.addView(swTransBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        resultContentCard.addView(switchBgRow, sbrLp);
 
         // 3x5 Sheet Preview
         sheetPreviewContainer = new FrameLayout(this);
         sheetPreviewContainer.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams spcLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(340));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320));
         spcLp.topMargin = dp(10);
         resultSheetImageView = new ImageView(this);
         resultSheetImageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
         sheetPreviewContainer.addView(resultSheetImageView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        resultSectionCard.addView(sheetPreviewContainer, spcLp);
+        resultContentCard.addView(sheetPreviewContainer, spcLp);
 
         // 15 Individual Stickers Grid
         resultStickersGrid = new GridLayout(this);
@@ -1268,12 +1647,13 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams rsgLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rsgLp.topMargin = dp(10);
-        resultSectionCard.addView(resultStickersGrid, rsgLp);
+        resultContentCard.addView(resultStickersGrid, rsgLp);
 
         // Save ZIP Button
         Button saveZipBtn = new Button(this);
-        saveZipBtn.setText("📦 전체 시트 + 개별 15종 ZIP 다운로드 폴더 저장");
+        saveZipBtn.setText("📦 전체 시트 + 개별 15종 ZIP 저장");
         saveZipBtn.setAllCaps(false);
+        setScaledSp(saveZipBtn, 13f);
         saveZipBtn.setTypeface(Typeface.DEFAULT_BOLD);
         saveZipBtn.setTextColor(Color.WHITE);
         saveZipBtn.setBackground(roundedBox(Color.parseColor("#10B981"), 0, 0, 12));
@@ -1294,9 +1674,9 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams szbLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
         szbLp.topMargin = dp(12);
-        resultSectionCard.addView(saveZipBtn, szbLp);
+        resultContentCard.addView(saveZipBtn, szbLp);
 
-        // Bottom Re-open Share/Email Row
+        // Resend Email Row
         LinearLayout resendRow = new LinearLayout(this);
         resendRow.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
@@ -1306,7 +1686,7 @@ public class MainActivity extends AppCompatActivity {
         resendEmailInput = new EditText(this);
         resendEmailInput.setHint("수신 이메일 주소");
         resendEmailInput.setSingleLine(true);
-        resendEmailInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        setScaledSp(resendEmailInput, 12.5f);
         resendEmailInput.setPadding(dp(10), dp(8), dp(10), dp(8));
         resendEmailInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams reiLp = new LinearLayout.LayoutParams(0, dp(44), 1f);
@@ -1314,8 +1694,9 @@ public class MainActivity extends AppCompatActivity {
         resendRow.addView(resendEmailInput, reiLp);
 
         Button resendBtn = new Button(this);
-        resendBtn.setText("📤 공유/이메일 화면 다시 열기");
+        resendBtn.setText("📤 다시 공유");
         resendBtn.setAllCaps(false);
+        setScaledSp(resendBtn, 12.5f);
         resendBtn.setTypeface(Typeface.DEFAULT_BOLD);
         resendBtn.setTextColor(COLOR_KAKAO_YELLOW);
         resendBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
@@ -1327,60 +1708,149 @@ public class MainActivity extends AppCompatActivity {
             }
         });
         resendRow.addView(resendBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
-        resultSectionCard.addView(resendRow, rrLp);
+        resultContentCard.addView(resendRow, rrLp);
 
-        contentList.addView(resultSectionCard, cardMarginParams());
+        list.addView(resultContentCard, cardMarginParams());
+        sv.addView(list);
+        return sv;
+    }
 
-        mainScrollView.addView(contentList);
-        rootScreen.addView(mainScrollView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    // ==================== TAB SWITCHING & SETTINGS VISIBILITY ====================
+    private void setSettingsVisible(boolean visible) {
+        isSettingsOpen = visible;
+        settingsScreenView.setVisibility(visible ? View.VISIBLE : View.GONE);
+        mainWizardContainer.setVisibility(visible ? View.GONE : View.VISIBLE);
+        settingsToggleBtn.setText(visible ? "✕ 닫기" : "⚙️ 설정");
+        updateApiMissingBanner();
+    }
 
-        // 3. Bottom Sticky Action Button Bar (with persistent "📤 공유 화면 다시 열기" button once generated)
-        LinearLayout bottomBar = new LinearLayout(this);
-        bottomBar.setOrientation(LinearLayout.HORIZONTAL);
-        bottomBar.setBackgroundColor(Color.WHITE);
-        bottomBar.setPadding(dp(14), dp(10), dp(14), dp(10));
+    private void updateApiMissingBanner() {
+        if (apiMissingBanner == null || apiKeyInput == null) return;
+        boolean empty = apiKeyInput.getText().toString().trim().isEmpty();
+        apiMissingBanner.setVisibility((empty && !isSettingsOpen) ? View.VISIBLE : View.GONE);
+    }
 
-        stickyReopenShareBtn = new Button(this);
-        stickyReopenShareBtn.setText("📤 공유 화면 다시 열기");
-        stickyReopenShareBtn.setAllCaps(false);
-        stickyReopenShareBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        stickyReopenShareBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        stickyReopenShareBtn.setTextColor(COLOR_KAKAO_YELLOW);
-        stickyReopenShareBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 14));
-        stickyReopenShareBtn.setVisibility(View.GONE);
-        stickyReopenShareBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                reopenCompletionShareScreen();
+    private void switchToTab(int tabIndex) {
+        currentTab = tabIndex;
+        for (int i = 0; i < 4; i++) {
+            stepPageViews[i].setVisibility(i == tabIndex ? View.VISIBLE : View.GONE);
+            if (i == tabIndex) {
+                stepPageViews[i].scrollTo(0, 0);
             }
-        });
-        LinearLayout.LayoutParams srsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(52));
-        srsLp.rightMargin = dp(8);
-        stickyReopenShareBtn.setPadding(dp(14), 0, dp(14), 0);
-        bottomBar.addView(stickyReopenShareBtn, srsLp);
+        }
+        refreshStepTabsUi();
+        refreshBottomBarForTab(tabIndex);
+    }
 
-        generateBtn = new Button(this);
-        generateBtn.setText("🚀 이모티콘 15종 앱 자체 생성 시작");
-        generateBtn.setAllCaps(false);
-        generateBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
-        generateBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        generateBtn.setTextColor(COLOR_KAKAO_BROWN);
-        generateBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 14));
-        generateBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startOnDeviceGeneration();
+    private void refreshStepTabsUi() {
+        String[] baseLabels = new String[]{"1. 사진", "2. 테마", "3. 수정", "4. 결과"};
+        boolean[] done = new boolean[]{
+                selectedPhotoBytes != null && selectedPhotoBytes.length > 0,
+                currentTab > TAB_THEME || lastSliceResult != null,
+                lastSliceResult != null,
+                lastSliceResult != null
+        };
+        for (int i = 0; i < 4; i++) {
+            TextView tv = stepTabButtons[i];
+            boolean active = (i == currentTab);
+            String prefix = (!active && done[i]) ? "✓ " : "";
+            tv.setText(prefix + baseLabels[i]);
+            if (active) {
+                tv.setTextColor(COLOR_KAKAO_YELLOW);
+                tv.setBackground(roundedBox(COLOR_KAKAO_BROWN, COLOR_KAKAO_BROWN, 1, 10));
+            } else if (done[i]) {
+                tv.setTextColor(Color.parseColor("#065F46"));
+                tv.setBackground(roundedBox(Color.parseColor("#ECFDF5"), Color.parseColor("#A7F3D0"), 1, 10));
+            } else {
+                tv.setTextColor(COLOR_TEXT_SUB);
+                tv.setBackground(roundedBox(Color.parseColor("#F8FAFC"), COLOR_BORDER, 1, 10));
             }
-        });
-        bottomBar.addView(generateBtn, new LinearLayout.LayoutParams(
-                0, dp(52), 1f));
+        }
+    }
 
-        rootScreen.addView(bottomBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        setContentView(rootScreen);
+    private void refreshBottomBarForTab(int tabIndex) {
+        if (tabIndex == TAB_PHOTO) {
+            bottomPrevBtn.setVisibility(View.GONE);
+            bottomNextBtn.setText("다음: 2. 테마 고르기 →");
+            bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 14));
+            bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
+            bottomNextBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (selectedPhotoBytes == null || selectedPhotoBytes.length == 0) {
+                        Toast.makeText(MainActivity.this, "먼저 사진을 선택하거나 카메라로 촬영해 주세요!", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    switchToTab(TAB_THEME);
+                }
+            });
+        } else if (tabIndex == TAB_THEME) {
+            bottomPrevBtn.setVisibility(View.VISIBLE);
+            bottomPrevBtn.setText("← 1. 사진");
+            bottomPrevBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchToTab(TAB_PHOTO);
+                }
+            });
+            bottomNextBtn.setText("다음: 3. 상세 수정 →");
+            bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 14));
+            bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
+            bottomNextBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchToTab(TAB_EDIT);
+                }
+            });
+        } else if (tabIndex == TAB_EDIT) {
+            bottomPrevBtn.setVisibility(View.VISIBLE);
+            bottomPrevBtn.setText("← 2. 테마");
+            bottomPrevBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchToTab(TAB_THEME);
+                }
+            });
+            bottomNextBtn.setText("🚀 이모티콘 15종 생성 시작");
+            bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 2, 14));
+            bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
+            bottomNextBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startOnDeviceGeneration();
+                }
+            });
+        } else {
+            bottomPrevBtn.setVisibility(View.VISIBLE);
+            bottomPrevBtn.setText("← 3. 다시 수정");
+            bottomPrevBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    switchToTab(TAB_EDIT);
+                }
+            });
+            if (lastSliceResult != null) {
+                bottomNextBtn.setText("📤 공유 화면 다시 열기");
+                bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 14));
+                bottomNextBtn.setTextColor(COLOR_KAKAO_YELLOW);
+                bottomNextBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        reopenCompletionShareScreen();
+                    }
+                });
+            } else {
+                bottomNextBtn.setText("1단계(사진 선택)로 이동");
+                bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 14));
+                bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
+                bottomNextBtn.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        switchToTab(TAB_PHOTO);
+                    }
+                });
+            }
+        }
     }
 
     private void reopenCompletionShareScreen() {
@@ -1455,7 +1925,6 @@ public class MainActivity extends AppCompatActivity {
     private void applySingleFishFocusIfSelected(String fishName) {
         if (!"fishing".equals(selectedThemeId)) return;
         if (fishName == null || fishName.equals(FISHING_SPECIES[0])) {
-            // Reset to all 6 fish species across the 15 stickers
             LanguagePreset lp = getSelectedLanguagePreset();
             String[] basePhrases = lp.fishingPhrases;
             isUpdatingPhrasesProgrammatically = true;
@@ -1468,7 +1937,6 @@ public class MainActivity extends AppCompatActivity {
             isUpdatingPhrasesProgrammatically = false;
             return;
         }
-        // Customize catch slots (#4~#9) for both phrases AND pose prompts for the selected target fish
         isUpdatingPhrasesProgrammatically = true;
         if ("ko".equals(selectedLanguageId)) {
             phraseInputs[3].setText("대물 " + fishName + " 잡았다!");
@@ -1524,7 +1992,7 @@ public class MainActivity extends AppCompatActivity {
 
         TextView pTitle = new TextView(this);
         pTitle.setText("💬 이모티콘 출력 글자 (캐릭터 머리 위 텍스트)");
-        pTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        setScaledSp(pTitle, 12.5f);
         pTitle.setTypeface(Typeface.DEFAULT_BOLD);
         pTitle.setTextColor(COLOR_TEXT_MAIN);
         box.addView(pTitle);
@@ -1532,7 +2000,7 @@ public class MainActivity extends AppCompatActivity {
         final EditText dlgPhraseEdit = new EditText(this);
         dlgPhraseEdit.setText(phraseInputs[index].getText().toString());
         dlgPhraseEdit.setSingleLine(true);
-        dlgPhraseEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+        setScaledSp(dlgPhraseEdit, 14f);
         dlgPhraseEdit.setTypeface(Typeface.DEFAULT_BOLD);
         dlgPhraseEdit.setPadding(dp(12), dp(10), dp(12), dp(10));
         dlgPhraseEdit.setBackground(roundedBox(Color.WHITE, Color.parseColor("#CBD5E1"), 1, 10));
@@ -1544,7 +2012,7 @@ public class MainActivity extends AppCompatActivity {
 
         TextView sTitle = new TextView(this);
         sTitle.setText("🎭 이모티콘 포즈 / 표정 / 상황 프롬프트");
-        sTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        setScaledSp(sTitle, 12.5f);
         sTitle.setTypeface(Typeface.DEFAULT_BOLD);
         sTitle.setTextColor(Color.parseColor("#1E40AF"));
         box.addView(sTitle);
@@ -1554,7 +2022,7 @@ public class MainActivity extends AppCompatActivity {
         dlgSceneEdit.setMinLines(3);
         dlgSceneEdit.setMaxLines(6);
         dlgSceneEdit.setGravity(Gravity.TOP | Gravity.START);
-        dlgSceneEdit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        setScaledSp(dlgSceneEdit, 13.5f);
         dlgSceneEdit.setPadding(dp(12), dp(10), dp(12), dp(10));
         dlgSceneEdit.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 10));
         LinearLayout.LayoutParams dsLp = new LinearLayout.LayoutParams(
@@ -1565,17 +2033,17 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("#" + (index + 1) + " (" + r + "행 " + c + "열) 문구 & 포즈 편집")
                 .setView(box)
-                .setPositiveButton("적용", new android.content.DialogInterface.OnClickListener() {
+                .setPositiveButton("적용", new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
+                    public void onClick(DialogInterface dialog, int which) {
                         phraseInputs[index].setText(dlgPhraseEdit.getText().toString().trim());
                         sceneInputs[index].setText(dlgSceneEdit.getText().toString().trim());
                         refreshPromptIfAuto();
                     }
                 })
-                .setNeutralButton("기본값 복원", new android.content.DialogInterface.OnClickListener() {
+                .setNeutralButton("기본값 복원", new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
+                    public void onClick(DialogInterface dialog, int which) {
                         String[] defP = getSelectedLanguagePreset().getPhrasesForTheme(selectedThemeId);
                         String[] defS = getCurrentSceneCompositions();
                         phraseInputs[index].setText(defP[index]);
@@ -1614,24 +2082,26 @@ public class MainActivity extends AppCompatActivity {
         TextView stepTv = new TextView(this);
         stepTv.setText(stepText);
         stepTv.setGravity(Gravity.CENTER);
-        stepTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(stepTv, 10.5f);
         stepTv.setTypeface(Typeface.DEFAULT_BOLD);
         stepTv.setTextColor(COLOR_KAKAO_BROWN);
         stepTv.setBackground(roundedBox(COLOR_KAKAO_YELLOW, 0, 0, 99));
-        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        stepTv.setPadding(dp(7), dp(3), dp(7), dp(3));
+        LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sLp.rightMargin = dp(6);
         row.addView(stepTv, sLp);
 
         TextView titleTv = new TextView(this);
         titleTv.setText(title);
-        titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        setScaledSp(titleTv, 14f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         titleTv.setTextColor(COLOR_KAKAO_BROWN);
         row.addView(titleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView hintTv = new TextView(this);
         hintTv.setText(hint);
-        hintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(hintTv, 10.5f);
         hintTv.setTextColor(COLOR_TEXT_SUB);
         row.addView(hintTv);
         return row;
@@ -1646,7 +2116,7 @@ public class MainActivity extends AppCompatActivity {
         TextView preview = new TextView(this);
         preview.setText(checker ? "Alpha 투명 배경" : "#FFFFFF 흰색 배경");
         preview.setGravity(Gravity.CENTER);
-        preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        setScaledSp(preview, 11f);
         preview.setTypeface(Typeface.DEFAULT_BOLD);
         preview.setTextColor(COLOR_TEXT_MAIN);
         if (checker) {
@@ -1661,13 +2131,13 @@ public class MainActivity extends AppCompatActivity {
 
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        setScaledSp(t, 12f);
         t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(COLOR_TEXT_MAIN);
 
         TextView s = new TextView(this);
         s.setText(sub);
-        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        setScaledSp(s, 10.5f);
         s.setTextColor(COLOR_TEXT_SUB);
 
         box.addView(t);
@@ -1684,6 +2154,19 @@ public class MainActivity extends AppCompatActivity {
         } else {
             apiKeyStatusView.setBackground(roundedBox(Color.parseColor("#FEF2F2"), Color.parseColor("#FECACA"), 1, 8));
             apiKeyStatusView.setTextColor(Color.parseColor("#991B1B"));
+        }
+    }
+
+    private void refreshFontScaleBtnUi() {
+        for (Map.Entry<Float, TextView> entry : fontScaleBtnViews.entrySet()) {
+            boolean active = Math.abs(entry.getKey() - currentFontScale) < 0.02f;
+            TextView tv = entry.getValue();
+            tv.setTextColor(active ? COLOR_KAKAO_YELLOW : COLOR_TEXT_MAIN);
+            tv.setBackground(roundedBox(
+                    active ? COLOR_KAKAO_BROWN : Color.WHITE,
+                    active ? COLOR_KAKAO_BROWN : COLOR_BORDER,
+                    active ? 2 : 1,
+                    10));
         }
     }
 
@@ -1858,10 +2341,19 @@ public class MainActivity extends AppCompatActivity {
                 + "각 문구에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 카카오톡 이모티콘 시트 느낌으로 완성해줘.";
     }
 
+    private void loadInitialFontScaleOnly() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        currentFontScale = prefs.getFloat(KEY_FONT_SCALE, 1.0f);
+    }
+
     private void loadSavedSettings() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String savedKey = prefs.getString(KEY_GEMINI_API_KEY, "");
         String savedModel = prefs.getString(KEY_PREFERRED_MODEL, MODEL_IDS[0]);
+        String savedEmail = prefs.getString(KEY_DEFAULT_EMAIL, "jamesa75@gmail.com");
+        selectedBgMode = prefs.getString(KEY_DEFAULT_BG, "white");
+        selectedStickerSize = prefs.getInt(KEY_DEFAULT_SIZE, 108);
+
         if (!savedKey.isEmpty()) {
             apiKeyInput.setText(savedKey);
         }
@@ -1871,16 +2363,27 @@ public class MainActivity extends AppCompatActivity {
                 break;
             }
         }
+        if (settingsDefaultEmailInput != null) settingsDefaultEmailInput.setText(savedEmail);
+        if (emailInput != null) emailInput.setText(savedEmail);
+        if (resendEmailInput != null) resendEmailInput.setText(savedEmail);
     }
 
     private void saveCurrentSettings() {
-        String key = apiKeyInput.getText().toString().trim();
-        int idx = modelSpinner.getSelectedItemPosition();
+        String key = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
+        int idx = modelSpinner != null ? modelSpinner.getSelectedItemPosition() : 0;
         String modelId = (idx >= 0 && idx < MODEL_IDS.length) ? MODEL_IDS[idx] : MODEL_IDS[0];
+        String defEmail = settingsDefaultEmailInput != null
+                ? settingsDefaultEmailInput.getText().toString().trim()
+                : "jamesa75@gmail.com";
+
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
                 .putString(KEY_GEMINI_API_KEY, key)
                 .putString(KEY_PREFERRED_MODEL, modelId)
+                .putFloat(KEY_FONT_SCALE, currentFontScale)
+                .putString(KEY_DEFAULT_EMAIL, defEmail)
+                .putString(KEY_DEFAULT_BG, selectedBgMode)
+                .putInt(KEY_DEFAULT_SIZE, selectedStickerSize)
                 .apply();
     }
 
@@ -1896,7 +2399,7 @@ public class MainActivity extends AppCompatActivity {
             box.addView(pb, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
             progressTitleView = new TextView(this);
-            progressTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
+            setScaledSp(progressTitleView, 15.5f);
             progressTitleView.setTypeface(Typeface.DEFAULT_BOLD);
             progressTitleView.setTextColor(COLOR_TEXT_MAIN);
             progressTitleView.setGravity(Gravity.CENTER);
@@ -1906,7 +2409,7 @@ public class MainActivity extends AppCompatActivity {
             box.addView(progressTitleView, ptLp);
 
             progressDescView = new TextView(this);
-            progressDescView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+            setScaledSp(progressDescView, 12.5f);
             progressDescView.setTextColor(COLOR_TEXT_SUB);
             progressDescView.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams pdLp = new LinearLayout.LayoutParams(
@@ -1949,13 +2452,14 @@ public class MainActivity extends AppCompatActivity {
     private void startOnDeviceGeneration() {
         final String apiKey = apiKeyInput.getText().toString().trim();
         if (apiKey.isEmpty()) {
-            Toast.makeText(this, "먼저 상단 [🔑 Gemini API 키 설정]에 API 키를 입력해 주세요!", Toast.LENGTH_LONG).show();
-            mainScrollView.smoothScrollTo(0, 0);
+            Toast.makeText(this, "먼저 우측 상단 [⚙️ 설정]에서 Gemini API 키를 입력해 주세요!", Toast.LENGTH_LONG).show();
+            setSettingsVisible(true);
             apiKeyInput.requestFocus();
             return;
         }
         if (selectedPhotoBytes == null || selectedPhotoBytes.length == 0) {
-            Toast.makeText(this, "먼저 Step 1에서 인물 사진을 선택하거나 카메라로 촬영해 주세요!", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "먼저 1단계(📷 사진)에서 인물 사진을 선택하거나 촬영해 주세요!", Toast.LENGTH_LONG).show();
+            switchToTab(TAB_PHOTO);
             return;
         }
 
@@ -1972,7 +2476,7 @@ public class MainActivity extends AppCompatActivity {
         final String moodLabel = getSelectedMoodPreset().label;
         final String langLabel = getSelectedLanguagePreset().label;
 
-        generateBtn.setEnabled(false);
+        bottomNextBtn.setEnabled(false);
         showProgressModal("1/4단계: 인물 중앙 크롭 중...", "스마트폰 내부에서 인물 중심 비율로 사진을 크롭하고 있습니다.");
 
         new Thread(new Runnable() {
@@ -1986,7 +2490,7 @@ public class MainActivity extends AppCompatActivity {
                     Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhite(apiKey, step1Bmp);
 
                     updateProgressModal("3/4단계: 3×5 이모티콘 시트 생성 중...",
-                            "선택하신 분위기(" + moodLabel + ")와 15개 문구로 2D SD 이모티콘 시트를 생성하고 있습니다 (약 20~40초 소요).");
+                            "선택하신 분위기(" + moodLabel + ")와 15개 문구·포즈로 2D SD 이모티콘 시트를 생성하고 있습니다 (약 20~40초 소요).");
                     OnDeviceStickerEngine.PairResult sheetPair = OnDeviceStickerEngine.generateStickerSheet(
                             apiKey, step2Bmp, prompt, preferredModel);
 
@@ -2012,9 +2516,9 @@ public class MainActivity extends AppCompatActivity {
                         @Override
                         public void run() {
                             hideProgressModal();
-                            generateBtn.setEnabled(true);
+                            bottomNextBtn.setEnabled(true);
                             renderResultSectionUi(sr, zipName);
-                            // Automatically launch the Share / Email screen upon completion
+                            switchToTab(TAB_RESULT);
                             stageFilesForEmailAndLaunchIntent(sr, recipientEmail);
                         }
                     });
@@ -2023,7 +2527,7 @@ public class MainActivity extends AppCompatActivity {
                         @Override
                         public void run() {
                             hideProgressModal();
-                            generateBtn.setEnabled(true);
+                            bottomNextBtn.setEnabled(true);
                             new AlertDialog.Builder(MainActivity.this)
                                     .setTitle("생성 실패")
                                     .setMessage(e.getMessage())
@@ -2074,12 +2578,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void renderResultSectionUi(final OnDeviceStickerEngine.SliceResult sr, String savedZipName) {
-        resultSectionCard.setVisibility(View.VISIBLE);
-        if (stickyReopenShareBtn != null) {
-            stickyReopenShareBtn.setVisibility(View.VISIBLE);
-        }
+        resultEmptyStateBox.setVisibility(View.GONE);
+        resultContentCard.setVisibility(View.VISIBLE);
+
         boolean isTrans = "transparent".equalsIgnoreCase(sr.bgMode);
-        resultMetaBadge.setText((isTrans ? "투명 배경 PNG" : "흰색 배경") + " · " + sr.stickerSize + "×" + sr.stickerSize + "px");
+        resultMetaBadge.setText((isTrans ? "투명 PNG" : "흰색 배경") + " · " + sr.stickerSize + "px");
         resultStatusBanner.setText("✅ 기기 내 Downloads/KakaoStickers/" + savedZipName + " 자동 저장 완료 (모델: " + sr.usedModel + ")");
 
         if (isTrans) {
@@ -2115,7 +2618,7 @@ public class MainActivity extends AppCompatActivity {
 
             TextView pTv = new TextView(this);
             pTv.setText(st.phrase);
-            pTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            setScaledSp(pTv, 11f);
             pTv.setTypeface(Typeface.DEFAULT_BOLD);
             pTv.setTextColor(COLOR_TEXT_MAIN);
             pTv.setSingleLine(true);
@@ -2128,7 +2631,7 @@ public class MainActivity extends AppCompatActivity {
 
             TextView saveTv = new TextView(this);
             saveTv.setText("💾저장");
-            saveTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            setScaledSp(saveTv, 10.5f);
             saveTv.setTextColor(Color.parseColor("#2563EB"));
             saveTv.setTypeface(Typeface.DEFAULT_BOLD);
             saveTv.setPadding(dp(4), dp(2), dp(6), dp(2));
@@ -2146,7 +2649,7 @@ public class MainActivity extends AppCompatActivity {
 
             TextView shareTv = new TextView(this);
             shareTv.setText("📤공유");
-            shareTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+            setScaledSp(shareTv, 10.5f);
             shareTv.setTextColor(COLOR_KAKAO_BROWN);
             shareTv.setTypeface(Typeface.DEFAULT_BOLD);
             shareTv.setPadding(dp(6), dp(2), dp(4), dp(2));
@@ -2169,12 +2672,8 @@ public class MainActivity extends AppCompatActivity {
         }
 
         resendEmailInput.setText(emailInput.getText().toString().trim());
-        mainScrollView.post(new Runnable() {
-            @Override
-            public void run() {
-                mainScrollView.smoothScrollTo(0, resultSectionCard.getTop());
-            }
-        });
+        refreshStepTabsUi();
+        refreshBottomBarForTab(currentTab);
     }
 
     private void shareSingleStickerBytes(byte[] pngBytes, String filename, String phrase) {
@@ -2327,6 +2826,9 @@ public class MainActivity extends AppCompatActivity {
                             photoPlaceholderText.setVisibility(View.GONE);
                             photoPreviewImage.setVisibility(View.VISIBLE);
                             photoPreviewImage.setImageBitmap(finalBmp);
+                            photoReadyBadge.setVisibility(View.VISIBLE);
+                            Toast.makeText(MainActivity.this, "✅ 사진 준비 완료! 2단계(테마 고르기)로 이동합니다.", Toast.LENGTH_SHORT).show();
+                            switchToTab(TAB_THEME);
                         }
                     });
                 } catch (final Exception e) {

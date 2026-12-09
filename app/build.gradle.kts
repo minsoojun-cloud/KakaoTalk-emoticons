@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace = "com.minsoojun.kakaostickerstudio"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.minsoojun.kakaostickerstudio"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 6
-        versionName = "3.1"
+        targetSdk = 35
+        versionCode = 7
+        versionName = "4.0"
     }
 
     signingConfigs {
