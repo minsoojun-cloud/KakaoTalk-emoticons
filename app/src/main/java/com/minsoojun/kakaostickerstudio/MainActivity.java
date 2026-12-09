@@ -221,6 +221,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static final List<MoodPreset> MOOD_PRESETS = Arrays.asList(
+            new MoodPreset("real_face_bighead", "🧑", "실사 얼굴 대두 애니", "실제 얼굴 극대화 + 큰 머리 애니", "NEW 실사풍",
+                    "첨부한 사진 속 인물의 실제 얼굴(눈·코·입·얼굴형·피부톤·헤어스타일·안경/선글라스 등 실제 사진의 이목구비와 특징)을 최대한 그대로 살려 닮은꼴을 극대화하고, 머리가 몸보다 훨씬 큰 약 1.8~2등신 대두 비율의 귀엽고 생동감 넘치는 애니메이션 캐릭터 스타일(Big-Head Caricature Anime)로 표현해줘. 얼굴은 실제 인물 그대로 알아보게 유지하면서 각 문구에 맞춰 자연스럽게 표정만 변하고, 작은 애니메이션 스타일 몸통과 과장된 손동작·만화 이펙트가 어우러진 고품질 메신저 스티커로 완성해줘."),
             new MoodPreset("cute", "🥰", "귀엽게", "동글동글 친근한 일상 SD", "인기 1위",
                     "귀엽고 친근한 2D 카카오톡 스타일(동글동글한 2.5등신 비율과 발그레한 볼터치)로 표현해줘. 전체적으로 밝고 사랑스럽고 친근한 데일리 메신저 이모티콘 느낌으로 완성해줘."),
             new MoodPreset("energetic", "🎉", "발랄하게", "하이텐션 & 리액션 폭발", "텐션 업",
@@ -282,6 +284,7 @@ public class MainActivity extends AppCompatActivity {
     );
 
     private static final String[] MODEL_IDS = new String[]{
+            "gemini-nano-banana-3",
             "gemini-3-pro-image-preview",
             "gemini-3.1-flash-image-preview",
             "gemini-2.5-flash-image",
@@ -289,7 +292,8 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private static final String[] MODEL_LABELS = new String[]{
-            "✨ gemini-3-pro-image-preview (고품질 한글 추천)",
+            "🍌 gemini-nano-banana-3 (Nano Banana 3 · 기본 추천)",
+            "✨ gemini-3-pro-image-preview (고품질 한글)",
             "⚡ gemini-3.1-flash-image-preview (고속 생성)",
             "🚀 gemini-2.5-flash-image (기본 이미지 모델)",
             "🧪 gemini-2.0-flash-exp-image-generation (호환용)"
@@ -322,7 +326,7 @@ public class MainActivity extends AppCompatActivity {
     private List<String> lastPhrases = new ArrayList<>();
     private String lastMoodLabel = "귀엽게";
     private String lastLanguageLabel = "한국어";
-    private String lastUsedModel = "gemini-3-pro-image-preview";
+    private String lastUsedModel = "gemini-nano-banana-3";
     private OnDeviceStickerEngine.SliceResult lastSliceResult = null;
 
     // Root & Navigation Views
@@ -524,7 +528,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.0 (Play Store Ready)");
+        subTv.setText("단계별 탭 마법사 · v4.1 (Nano Banana 3)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1127,9 +1131,9 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(themeCard, cardMarginParams());
 
-        // Mood Selector Card (10 Presets)
+        // Mood Selector Card (11 Presets including Real-Face Big-Head Anime)
         LinearLayout moodCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        moodCard.addView(createSectionHeader("2-2", "전체 스티커 분위기 선택", "10종 대표 분위기"));
+        moodCard.addView(createSectionHeader("2-2", "전체 스티커 화풍·분위기 선택", "실사 대두 애니 포함 11종"));
 
         GridLayout moodGrid = new GridLayout(this);
         moodGrid.setColumnCount(2);
@@ -2326,6 +2330,10 @@ public class MainActivity extends AppCompatActivity {
             if (r < 4) rowsSb.append("\n");
         }
 
+        String characterRule = "real_face_bighead".equals(selectedMoodId)
+                ? "5. [핵심 - 실제 얼굴 보존 + 대두 애니메이션 비율]: 단순 만화 캐릭터로 바꾸지 말고, 첨부한 사진 속 실제 인물의 얼굴(이목구비, 눈매, 코, 입, 피부톤, 헤어스타일, 안경/선글라스, 실제 인상)을 최대한 그대로 살려 누가 봐도 사진 속 본인임을 즉시 알아볼 수 있게 표현해줘. 단, 머리 크기를 몸통보다 훨씬 크게(약 1.8~2등신 대두 비율) 과장하고, 작은 애니메이션 스타일 몸통·의상·표정·제스처를 결합해 15개 모두 동일 인물로 통일감 있게 그려줘.\n"
+                : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, 15개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘.\n";
+
         return "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 카카오톡 스타일 이모티콘 시트를 제작해줘.\n"
                 + moodDesc + "\n\n"
                 + "[필수 레이아웃 규칙 - 절대 엄수]\n"
@@ -2333,7 +2341,7 @@ public class MainActivity extends AppCompatActivity {
                 + "2. 반드시 가로 3열(한 줄에 정확히 3개) x 세로 5행(총 5줄) = 정확히 15개의 독립된 이모티콘만 균등한 간격과 동일한 여백으로 배치해줘. (절대 한 줄에 4개를 넣거나 문구를 중복해서 넣지 말 것!)\n"
                 + "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
                 + "4. " + lang.fontInstruction + "\n"
-                + "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, 15개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘.\n"
+                + characterRule
                 + "6. 표정과 손동작은 크고 과장되게 표현하고, 하트·별·눈물·땀방울·충격선·불꽃·폭죽 같은 귀여운 효과를 넣어 감정이 한눈에 보이게 해줘.\n\n"
                 + "문구는 다음 15개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
                 + "[3열 x 5행 문구 및 표준 상황·소품 구성 (중복 없이 정확히 아래 순서대로 배치)]\n"

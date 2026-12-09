@@ -36,6 +36,7 @@ public class OnDeviceStickerEngine {
     private static final String GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
 
     public static final String[] IMAGE_MODELS_PRIORITY = new String[]{
+            "gemini-nano-banana-3",
             "gemini-3-pro-image-preview",
             "gemini-3.1-flash-image-preview",
             "gemini-2.5-flash-image",
@@ -43,6 +44,7 @@ public class OnDeviceStickerEngine {
     };
 
     public static final String[] WHITE_BG_MODELS = new String[]{
+            "gemini-nano-banana-3",
             "gemini-2.5-flash-image",
             "gemini-3.1-flash-image-preview",
             "gemini-2.0-flash-exp-image-generation",
@@ -122,7 +124,7 @@ public class OnDeviceStickerEngine {
                         JSONObject m = models.optJSONObject(i);
                         if (m != null) {
                             String name = m.optString("name", "").replace("models/", "");
-                            if (name.contains("image") || name.contains("gemini-2.0-flash-exp") || name.contains("gemini-3")) {
+                            if (name.contains("nano-banana") || name.contains("image") || name.contains("gemini-2.0-flash-exp") || name.contains("gemini-3")) {
                                 foundImageModels.add(name);
                             }
                         }
