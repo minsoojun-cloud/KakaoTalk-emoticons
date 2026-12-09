@@ -213,29 +213,50 @@ public class OnDeviceStickerEngine {
         throw new RuntimeException("번역 결과를 파싱할 수 없습니다.");
     }
 
+    public static int[] getGridDimensions(int stickerCount) {
+        int n = Math.max(1, Math.min(15, stickerCount));
+        int cols = (n == 1) ? 1 : (n == 2 || n == 4) ? 2 : 3;
+        int rows = (int) Math.ceil((double) n / (double) cols);
+        return new int[]{cols, rows};
+    }
+
+    public static String getAspectRatioForCount(int stickerCount) {
+        int n = Math.max(1, Math.min(15, stickerCount));
+        if (n == 1 || n == 4 || (n >= 7 && n <= 9)) return "1:1";
+        if (n == 2 || n == 5 || n == 6) return "4:3";
+        if (n == 3) return "16:9";
+        return "3:4";
+    }
+
     /**
-     * Step 1: Center-crop and normalize uploaded photo on-device.
+     * Step 1: Center-crop (for single person) or preserve full frame (for all people) and normalize uploaded photo on-device.
      */
     public static Bitmap cropPersonCenter(byte[] imageBytes, int maxDim) {
+        return cropPersonCenter(imageBytes, maxDim, false);
+    }
+
+    public static Bitmap cropPersonCenter(byte[] imageBytes, int maxDim, boolean keepAllPeople) {
         Bitmap src = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.length);
         if (src == null) {
             throw new IllegalArgumentException("이미지 파일을 디코딩할 수 없습니다.");
         }
         int w = src.getWidth();
         int h = src.getHeight();
-        float targetRatio = 0.88f;
-        float curRatio = (float) w / (float) h;
-
         Bitmap cropped = src;
-        if (curRatio > 1.15f) {
-            int newW = Math.min(w, Math.round(h * 0.95f));
-            int x0 = Math.max(0, (w - newW) / 2);
-            cropped = Bitmap.createBitmap(src, x0, 0, newW, h);
-        } else if (curRatio < 0.65f) {
-            int newH = Math.min(h, Math.round(w / targetRatio));
-            int y0 = Math.max(0, Math.round((h - newH) * 0.35f));
-            if (y0 + newH > h) newH = h - y0;
-            cropped = Bitmap.createBitmap(src, 0, y0, w, newH);
+
+        if (!keepAllPeople) {
+            float targetRatio = 0.88f;
+            float curRatio = (float) w / (float) h;
+            if (curRatio > 1.15f) {
+                int newW = Math.min(w, Math.round(h * 0.95f));
+                int x0 = Math.max(0, (w - newW) / 2);
+                cropped = Bitmap.createBitmap(src, x0, 0, newW, h);
+            } else if (curRatio < 0.65f) {
+                int newH = Math.min(h, Math.round(w / targetRatio));
+                int y0 = Math.max(0, Math.round((h - newH) * 0.35f));
+                if (y0 + newH > h) newH = h - y0;
+                cropped = Bitmap.createBitmap(src, 0, y0, w, newH);
+            }
         }
 
         int cw = cropped.getWidth();
@@ -250,13 +271,21 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Step 2: Replace background around the person with pure white (#FFFFFF) using Gemini Image API.
+     * Step 2: Replace background around the person(s) with pure white (#FFFFFF) using Gemini Image API.
      */
     public static Bitmap replaceBackgroundWithWhite(String apiKey, Bitmap step1Img) {
+        return replaceBackgroundWithWhite(apiKey, step1Img, false);
+    }
+
+    public static Bitmap replaceBackgroundWithWhite(String apiKey, Bitmap step1Img, boolean keepAllPeople) {
         byte[] jpegBytes = bitmapToJpegBytes(step1Img, 92);
         String b64Input = Base64.encodeToString(jpegBytes, Base64.NO_WRAP);
-        String prompt = "Keep the person in the center exactly as they are (preserving facial features, hair, glasses, expression, and clothing), "
-                + "and replace the entire background around the person with a clean, solid pure white (#FFFFFF) background. "
+        String prompt = keepAllPeople
+                ? "Keep ALL people in the photo together exactly as they are (preserving every person's facial features, hair, glasses, expression, and clothing — do NOT remove or crop out anyone), "
+                + "and replace only the background behind them with a clean, solid pure white (#FFFFFF) background. "
+                + "Do not add any text, borders, or extra objects."
+                : "Keep ONLY the single main person in the center exactly as they are (preserving facial features, hair, glasses, expression, and clothing; if other background people appear, remove them), "
+                + "and replace the entire background around the main person with a clean, solid pure white (#FFFFFF) background. "
                 + "Do not add any text, borders, or extra objects.";
 
         for (String model : WHITE_BG_MODELS) {
@@ -273,9 +302,13 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Step 3: Generate the 3x5 KakaoTalk 2D SD Emoticon Sheet via Gemini Image API.
+     * Step 3: Generate the Emoticon Sheet via Gemini Image API with dynamic aspect ratio.
      */
     public static PairResult generateStickerSheet(String apiKey, Bitmap step2Img, String prompt, String preferredModel) throws Exception {
+        return generateStickerSheet(apiKey, step2Img, prompt, preferredModel, "3:4");
+    }
+
+    public static PairResult generateStickerSheet(String apiKey, Bitmap step2Img, String prompt, String preferredModel, String aspectRatio) throws Exception {
         byte[] pngBytes = bitmapToPngBytes(step2Img);
         String b64Input = Base64.encodeToString(pngBytes, Base64.NO_WRAP);
 
@@ -291,9 +324,8 @@ public class OnDeviceStickerEngine {
 
         Exception lastErr = null;
         for (String model : modelsToTry) {
-            // First try with aspectRatio "3:4", then fallback without imageConfig if rejected by model
             try {
-                Bitmap sheet = callGeminiImageModel(apiKey, model, b64Input, "image/png", prompt, "3:4");
+                Bitmap sheet = callGeminiImageModel(apiKey, model, b64Input, "image/png", prompt, aspectRatio);
                 if (sheet != null) {
                     return new PairResult(sheet, model);
                 }
@@ -397,7 +429,7 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Step 4: Corridor-based 3x5 Slicing + White (#FFFFFF) vs Transparent (Alpha=0) Matting + ZIP Packaging.
+     * Step 4: Dynamic Corridor-based (cols x rows) Slicing + White (#FFFFFF) vs Transparent (Alpha=0) Matting + ZIP Packaging.
      */
     public static SliceResult sliceStickerSheet(
             Bitmap sheetRgb,
@@ -405,6 +437,24 @@ public class OnDeviceStickerEngine {
             String bgMode,
             int stickerSize,
             String usedModel) throws Exception {
+        int count = (phrases != null && !phrases.isEmpty()) ? Math.max(1, Math.min(15, phrases.size())) : 15;
+        int[] dims = getGridDimensions(count);
+        return sliceStickerSheet(sheetRgb, phrases, bgMode, stickerSize, usedModel, dims[0], dims[1], count);
+    }
+
+    public static SliceResult sliceStickerSheet(
+            Bitmap sheetRgb,
+            List<String> phrases,
+            String bgMode,
+            int stickerSize,
+            String usedModel,
+            int cols,
+            int rows,
+            int stickerCount) throws Exception {
+
+        int safeCols = Math.max(1, cols);
+        int safeRows = Math.max(1, rows);
+        int safeCount = Math.max(1, Math.min(safeCols * safeRows, stickerCount));
 
         Bitmap cleaned = cleanOuterBorders(sheetRgb);
         int w = cleaned.getWidth();
@@ -434,15 +484,16 @@ public class OnDeviceStickerEngine {
             colNonWhite[x] /= (double) h;
         }
 
-        int[] xSplits = findSplitCorridors(colNonWhite, 3, w);
-        int[] ySplits = findSplitCorridors(rowNonWhite, 5, h);
+        int[] xSplits = (safeCols == 1) ? new int[]{0, w} : findSplitCorridors(colNonWhite, safeCols, w);
+        int[] ySplits = (safeRows == 1) ? new int[]{0, h} : findSplitCorridors(rowNonWhite, safeRows, h);
 
         boolean transparent = "transparent".equalsIgnoreCase(bgMode);
-        List<SlicedSticker> stickers = new ArrayList<>(15);
+        List<SlicedSticker> stickers = new ArrayList<>(safeCount);
 
-        for (int r = 0; r < 5; r++) {
-            for (int c = 0; c < 3; c++) {
-                int idx = r * 3 + c;
+        for (int r = 0; r < safeRows; r++) {
+            for (int c = 0; c < safeCols; c++) {
+                int idx = r * safeCols + c;
+                if (idx >= safeCount) break;
                 int x0 = xSplits[c];
                 int x1 = Math.max(x0 + 1, xSplits[c + 1]);
                 int y0 = ySplits[r];
@@ -465,9 +516,9 @@ public class OnDeviceStickerEngine {
 
         Bitmap processedSheet = transparent ? removeOuterWhiteToTransparent(cleaned, 240) : cleaned;
         Bitmap dispSheet = processedSheet;
-        if (stickerSize <= 120) {
-            int dw = Math.max(1, Math.round(processedSheet.getWidth() * 0.38f));
-            int dh = Math.max(1, Math.round(processedSheet.getHeight() * 0.38f));
+        if (stickerSize <= 120 && safeCount >= 6) {
+            int dw = Math.max(1, Math.round(processedSheet.getWidth() * 0.45f));
+            int dh = Math.max(1, Math.round(processedSheet.getHeight() * 0.45f));
             dispSheet = Bitmap.createScaledBitmap(processedSheet, dw, dh, true);
         }
 
@@ -482,7 +533,7 @@ public class OnDeviceStickerEngine {
                 zipBytes,
                 transparent ? "transparent" : "white",
                 stickerSize,
-                usedModel != null ? usedModel : "gemini-3-pro-image-preview"
+                usedModel != null ? usedModel : "gemini-nano-banana-3"
         );
     }
 

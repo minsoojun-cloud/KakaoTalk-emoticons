@@ -313,6 +313,8 @@ public class MainActivity extends AppCompatActivity {
     private String selectedLanguageId = "ko";
     private String selectedBgMode = "white";
     private int selectedStickerSize = 108;
+    private int selectedStickerCount = 3; // Default 3 (range 1..15)
+    private String selectedSubjectMode = "single"; // "single" (default: 1 person) or "all" (all people in photo)
     private byte[] selectedPhotoBytes = null;
     private boolean isUpdatingPhrasesProgrammatically = false;
     private boolean isPasswordVisible = false;
@@ -324,6 +326,7 @@ public class MainActivity extends AppCompatActivity {
     // Cached generation results
     private Bitmap lastRawSheetBitmap = null;
     private List<String> lastPhrases = new ArrayList<>();
+    private int lastStickerCount = 3;
     private String lastMoodLabel = "귀엽게";
     private String lastLanguageLabel = "한국어";
     private String lastUsedModel = "gemini-nano-banana-3";
@@ -354,8 +357,14 @@ public class MainActivity extends AppCompatActivity {
     private ImageView photoPreviewImage;
     private TextView photoPlaceholderText;
     private TextView photoReadyBadge;
+    private LinearLayout photoSinglePersonBtn;
+    private LinearLayout photoAllPeopleBtn;
 
     // Step 1 (Theme & Mood) Views
+    private TextView stickerCountValueTv;
+    private final Map<Integer, TextView> countQuickChipViews = new LinkedHashMap<>();
+    private LinearLayout themeSinglePersonBtn;
+    private LinearLayout themeAllPeopleBtn;
     private final Map<String, LinearLayout> moodCardViews = new LinkedHashMap<>();
     private EditText customMoodInput;
     private final Map<String, TextView> themeTabViews = new LinkedHashMap<>();
@@ -379,10 +388,12 @@ public class MainActivity extends AppCompatActivity {
     // Step 3 (Result) Views
     private LinearLayout resultEmptyStateBox;
     private LinearLayout resultContentCard;
+    private TextView resultTitleTv;
     private TextView resultMetaBadge;
     private TextView resultStatusBanner;
     private FrameLayout sheetPreviewContainer;
     private ImageView resultSheetImageView;
+    private Button inspectOriginalBtn;
     private GridLayout resultStickersGrid;
     private EditText resendEmailInput;
 
@@ -403,6 +414,9 @@ public class MainActivity extends AppCompatActivity {
         refreshLanguageTabsUi();
         refreshBgOptionUi();
         refreshSizeBtnUi();
+        refreshStickerCountUi();
+        refreshSubjectModeUi();
+        rebuildPhrasesGridColumns();
         refreshFontScaleBtnUi();
         refreshPromptIfAuto();
         updateApiMissingBanner();
@@ -529,7 +543,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.3 (API 36 · Nano Banana 3)");
+        subTv.setText("단계별 탭 마법사 · v4.4 (1~15개 선택 · 인물 선택)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1020,6 +1034,45 @@ public class MainActivity extends AppCompatActivity {
         photoBtns.addView(cameraBtn, new LinearLayout.LayoutParams(0, dp(50), 1f));
         photoCard.addView(photoBtns);
 
+        // Subject Mode Selector in Step 1 (사진 속 여러 명일 때: 한 명만(기본) vs 전원)
+        TextView photoSubjLabel = new TextView(this);
+        photoSubjLabel.setText("👥 사진에 여러 명이 찍혀 있을 때 제작 대상");
+        setScaledSp(photoSubjLabel, 12f);
+        photoSubjLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        photoSubjLabel.setTextColor(COLOR_TEXT_MAIN);
+        LinearLayout.LayoutParams pslLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pslLp.topMargin = dp(14);
+        pslLp.bottomMargin = dp(6);
+        photoCard.addView(photoSubjLabel, pslLp);
+
+        LinearLayout photoSubjRow = new LinearLayout(this);
+        photoSubjRow.setOrientation(LinearLayout.HORIZONTAL);
+        photoSinglePersonBtn = createSubjectOptionCard("👤 한 명만 (기본)", "주인공 1명 중심 제작");
+        photoSinglePersonBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectedSubjectMode = "single";
+                refreshSubjectModeUi();
+                refreshPromptIfAuto();
+            }
+        });
+        LinearLayout.LayoutParams pspLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        pspLp.rightMargin = dp(8);
+        photoSubjRow.addView(photoSinglePersonBtn, pspLp);
+
+        photoAllPeopleBtn = createSubjectOptionCard("👥 전원 함께", "사진 속 모든 사람 함께 제작");
+        photoAllPeopleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectedSubjectMode = "all";
+                refreshSubjectModeUi();
+                refreshPromptIfAuto();
+            }
+        });
+        photoSubjRow.addView(photoAllPeopleBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        photoCard.addView(photoSubjRow);
+
         list.addView(photoCard, cardMarginParams());
         sv.addView(list);
         return sv;
@@ -1032,6 +1085,117 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(14), dp(14), dp(14), dp(24));
+
+        // 2-0. Sticker Count (1~15, default 3) & Subject Mode Card
+        LinearLayout countCard = createSectionCard("#FFFBEB", "#F59E0B");
+        countCard.addView(createSectionHeader("2-0", "제작 개수 (1~15개) & 인물 대상", "기본 3개 · 한 명"));
+
+        // Stepper Row: [ - ]   3개 (3열 × 1행)   [ + ]
+        LinearLayout stepperRow = new LinearLayout(this);
+        stepperRow.setOrientation(LinearLayout.HORIZONTAL);
+        stepperRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        Button minusBtn = new Button(this);
+        minusBtn.setText("−");
+        setScaledSp(minusBtn, 18f);
+        minusBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        minusBtn.setTextColor(COLOR_KAKAO_BROWN);
+        minusBtn.setBackground(roundedBox(Color.WHITE, COLOR_KAKAO_BROWN, 1, 10));
+        minusBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectedStickerCount > 1) {
+                    setStickerCount(selectedStickerCount - 1);
+                }
+            }
+        });
+
+        stickerCountValueTv = new TextView(this);
+        stickerCountValueTv.setGravity(Gravity.CENTER);
+        setScaledSp(stickerCountValueTv, 15f);
+        stickerCountValueTv.setTypeface(Typeface.DEFAULT_BOLD);
+        stickerCountValueTv.setTextColor(COLOR_KAKAO_BROWN);
+
+        Button plusBtn = new Button(this);
+        plusBtn.setText("+");
+        setScaledSp(plusBtn, 18f);
+        plusBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        plusBtn.setTextColor(COLOR_KAKAO_YELLOW);
+        plusBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
+        plusBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (selectedStickerCount < 15) {
+                    setStickerCount(selectedStickerCount + 1);
+                }
+            }
+        });
+
+        stepperRow.addView(minusBtn, new LinearLayout.LayoutParams(dp(52), dp(42)));
+        stepperRow.addView(stickerCountValueTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        stepperRow.addView(plusBtn, new LinearLayout.LayoutParams(dp(52), dp(42)));
+        countCard.addView(stepperRow);
+
+        // Quick Preset Chips (1, 3, 6, 9, 12, 15)
+        HorizontalScrollView countScroll = new HorizontalScrollView(this);
+        countScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout countChipRow = new LinearLayout(this);
+        countChipRow.setOrientation(LinearLayout.HORIZONTAL);
+        int[] quickCounts = new int[]{1, 3, 6, 9, 12, 15};
+        for (final int qc : quickCounts) {
+            TextView chip = new TextView(this);
+            chip.setText(qc == 3 ? "3개 (기본)" : (qc + "개"));
+            setScaledSp(chip, 11.5f);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setPadding(dp(12), dp(6), dp(12), dp(6));
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    setStickerCount(qc);
+                }
+            });
+            LinearLayout.LayoutParams qcLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            qcLp.rightMargin = dp(6);
+            countChipRow.addView(chip, qcLp);
+            countQuickChipViews.put(qc, chip);
+        }
+        countScroll.addView(countChipRow);
+        LinearLayout.LayoutParams csLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        csLp.topMargin = dp(8);
+        csLp.bottomMargin = dp(10);
+        countCard.addView(countScroll, csLp);
+
+        // Subject Mode Row mirrored in Step 2
+        LinearLayout themeSubjRow = new LinearLayout(this);
+        themeSubjRow.setOrientation(LinearLayout.HORIZONTAL);
+        themeSinglePersonBtn = createSubjectOptionCard("👤 한 명만 (기본)", "주인공 1명만 제작");
+        themeSinglePersonBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectedSubjectMode = "single";
+                refreshSubjectModeUi();
+                refreshPromptIfAuto();
+            }
+        });
+        LinearLayout.LayoutParams tspLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tspLp.rightMargin = dp(8);
+        themeSubjRow.addView(themeSinglePersonBtn, tspLp);
+
+        themeAllPeopleBtn = createSubjectOptionCard("👥 전원 함께", "사진 속 모든 사람 함께");
+        themeAllPeopleBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectedSubjectMode = "all";
+                refreshSubjectModeUi();
+                refreshPromptIfAuto();
+            }
+        });
+        themeSubjRow.addView(themeAllPeopleBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        countCard.addView(themeSubjRow);
+
+        list.addView(countCard, cardMarginParams());
 
         // Theme Mode Card (일상 / 낚시 / 여행 + 6대 어종)
         LinearLayout themeCard = createSectionCard("#FFFFFF", "#E5E8EB");
@@ -1553,12 +1717,12 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout resHead = new LinearLayout(this);
         resHead.setOrientation(LinearLayout.HORIZONTAL);
         resHead.setGravity(Gravity.CENTER_VERTICAL);
-        TextView resTitle = new TextView(this);
-        resTitle.setText("✅ 이모티콘 15종 자체 생성 완료");
-        setScaledSp(resTitle, 14.5f);
-        resTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        resTitle.setTextColor(COLOR_KAKAO_BROWN);
-        resHead.addView(resTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        resultTitleTv = new TextView(this);
+        resultTitleTv.setText("✅ 이모티콘 3종 자체 생성 완료");
+        setScaledSp(resultTitleTv, 14.5f);
+        resultTitleTv.setTypeface(Typeface.DEFAULT_BOLD);
+        resultTitleTv.setTextColor(COLOR_KAKAO_BROWN);
+        resHead.addView(resultTitleTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         resultMetaBadge = new TextView(this);
         setScaledSp(resultMetaBadge, 11f);
@@ -1655,8 +1819,8 @@ public class MainActivity extends AppCompatActivity {
         resultContentCard.addView(sheetPreviewContainer, spcLp);
 
         // Prominent Button: View Each Sticker 1-by-1 in Original Size
-        Button inspectOriginalBtn = new Button(this);
-        inspectOriginalBtn.setText("🔍 개별 이모티콘 원본 사이즈로 하나씩 확인하기 (1 / 15)");
+        inspectOriginalBtn = new Button(this);
+        inspectOriginalBtn.setText("🔍 개별 이모티콘 원본 사이즈로 하나씩 확인하기 (1 / 3)");
         inspectOriginalBtn.setAllCaps(false);
         setScaledSp(inspectOriginalBtn, 12.5f);
         inspectOriginalBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1855,7 +2019,7 @@ public class MainActivity extends AppCompatActivity {
                     switchToTab(TAB_THEME);
                 }
             });
-            bottomNextBtn.setText("🚀 이모티콘 15종 생성 시작");
+            bottomNextBtn.setText("🚀 이모티콘 " + selectedStickerCount + "종 생성 시작");
             bottomNextBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 2, 14));
             bottomNextBtn.setTextColor(COLOR_KAKAO_BROWN);
             bottomNextBtn.setOnClickListener(new View.OnClickListener() {
@@ -2011,12 +2175,77 @@ public class MainActivity extends AppCompatActivity {
         isUpdatingPhrasesProgrammatically = false;
     }
 
+    private void setStickerCount(int count) {
+        selectedStickerCount = Math.max(1, Math.min(15, count));
+        refreshStickerCountUi();
+        rebuildPhrasesGridColumns();
+        refreshBottomBarForTab(currentTab);
+        refreshPromptIfAuto();
+    }
+
+    private void refreshStickerCountUi() {
+        int[] dims = OnDeviceStickerEngine.getGridDimensions(selectedStickerCount);
+        if (stickerCountValueTv != null) {
+            stickerCountValueTv.setText(selectedStickerCount + "개 제작 (" + dims[0] + "열 × " + dims[1] + "행)");
+        }
+        for (Map.Entry<Integer, TextView> entry : countQuickChipViews.entrySet()) {
+            boolean active = entry.getKey() == selectedStickerCount;
+            TextView tv = entry.getValue();
+            tv.setTextColor(active ? COLOR_KAKAO_YELLOW : COLOR_KAKAO_BROWN);
+            tv.setBackground(roundedBox(
+                    active ? COLOR_KAKAO_BROWN : Color.WHITE,
+                    active ? COLOR_KAKAO_BROWN : Color.parseColor("#F59E0B"),
+                    1,
+                    99));
+        }
+    }
+
+    private void refreshSubjectModeUi() {
+        boolean isSingle = "single".equals(selectedSubjectMode);
+        styleSubjectCard(photoSinglePersonBtn, isSingle);
+        styleSubjectCard(photoAllPeopleBtn, !isSingle);
+        styleSubjectCard(themeSinglePersonBtn, isSingle);
+        styleSubjectCard(themeAllPeopleBtn, !isSingle);
+    }
+
+    private void styleSubjectCard(LinearLayout card, boolean active) {
+        if (card == null) return;
+        card.setBackground(roundedBox(
+                active ? Color.parseColor("#FFFDF0") : Color.WHITE,
+                active ? COLOR_KAKAO_BROWN : COLOR_BORDER,
+                active ? 2 : 1,
+                12));
+    }
+
+    private LinearLayout createSubjectOptionCard(String title, String sub) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(dp(10), dp(9), dp(10), dp(9));
+
+        TextView t = new TextView(this);
+        t.setText(title);
+        setScaledSp(t, 12.5f);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(COLOR_TEXT_MAIN);
+
+        TextView s = new TextView(this);
+        s.setText(sub);
+        setScaledSp(s, 10.5f);
+        s.setTextColor(COLOR_TEXT_SUB);
+
+        box.addView(t);
+        box.addView(s);
+        return box;
+    }
+
     private void rebuildPhrasesGridColumns() {
         if (phrasesGrid == null) return;
         phrasesGrid.removeAllViews();
-        int cols = isSingleColumnPoseEditMode ? 1 : 3;
+        int count = Math.max(1, Math.min(15, selectedStickerCount));
+        int cols = isSingleColumnPoseEditMode ? 1 : Math.min(3, count);
         phrasesGrid.setColumnCount(cols);
-        for (int i = 0; i < 15; i++) {
+        for (int i = 0; i < count; i++) {
             LinearLayout cell = phraseCells[i];
             if (cell == null) continue;
             GridLayout.LayoutParams pGlp = new GridLayout.LayoutParams();
@@ -2336,6 +2565,12 @@ public class MainActivity extends AppCompatActivity {
         List<String> scenes = getCurrentScenesList();
         String[] fallbackPhrases = lang.getPhrasesForTheme(selectedThemeId);
 
+        int n = Math.max(1, Math.min(15, selectedStickerCount));
+        int[] dims = OnDeviceStickerEngine.getGridDimensions(n);
+        int cols = dims[0];
+        int rows = dims[1];
+        boolean keepAllPeople = "all".equals(selectedSubjectMode);
+
         String moodDesc = mood.stylePrompt;
         if ("fishing".equals(selectedThemeId)) {
             moodDesc += "\n[낚시 테마 특별 지시사항]: 낚시하는 역동적인 모습(캐스팅, 입질 대기, 챔질 히트, 뜰채질)과 큰 생선(광어, 참돔, 돌돔, 갈치, 문어, 부리 등)을 잡았을 때 두 손으로 자랑스럽게 들고 사진 포즈(인증샷 포즈)를 잡는 모습을 생생하고 귀엽게 표현해줘.";
@@ -2351,44 +2586,57 @@ public class MainActivity extends AppCompatActivity {
             moodDesc += "\n추가 분위기 요청: " + customMood;
         }
 
-        String[] rowNames = new String[]{"1행(첫째 줄 3개)", "2행(둘째 줄 3개)", "3행(셋째 줄 3개)", "4행(넷째 줄 3개)", "5행(다섯째 줄 3개)"};
         StringBuilder rowsSb = new StringBuilder();
         StringBuilder quotedSb = new StringBuilder();
 
-        for (int r = 0; r < 5; r++) {
-            rowsSb.append("- ").append(rowNames[r]).append(": ");
-            for (int c = 0; c < 3; c++) {
-                int idx = r * 3 + c;
+        for (int r = 0; r < rows; r++) {
+            rowsSb.append("- ").append(r + 1).append("행: ");
+            for (int c = 0; c < cols; c++) {
+                int idx = r * cols + c;
+                if (c > 0) rowsSb.append(" | ");
+                if (idx >= n) {
+                    rowsSb.append("[").append(c + 1).append("열] (빈 칸 — 순수 흰색 #FFFFFF 유지)");
+                    continue;
+                }
                 String pTxt = phrases.get(idx);
                 if (pTxt.isEmpty()) pTxt = fallbackPhrases[idx];
                 String sTxt = scenes.get(idx);
                 if (idx > 0) quotedSb.append(", ");
                 quotedSb.append("“").append(pTxt).append("”");
-                if (c > 0) rowsSb.append(" | ");
                 rowsSb.append("[").append(c + 1).append("열] ").append(pTxt).append(" (").append(sTxt).append(")");
             }
-            if (r < 4) rowsSb.append("\n");
+            if (r < rows - 1) rowsSb.append("\n");
         }
 
+        String subjectRule = keepAllPeople
+                ? "사진 속에 찍힌 모든 인물(전원)을 빠짐없이 함께 등장시켜줘. 각 이모티콘 칸마다 사진 속 모든 사람이 함께 어울려 문구에 맞는 표정과 포즈를 취하도록 구성해줘."
+                : "사진 속에 여러 명이 있더라도 중앙의 주인공 1명(단독 인물)만 캐릭터로 제작해줘.";
+
         String characterRule = "real_face_bighead".equals(selectedMoodId)
-                ? "5. [핵심 - 실제 사진 얼굴(Photorealistic Face) 유지 + 프롬프트 맞춤 실제 표정 변화]: 얼굴 부분은 절대 애니메이션·만화·카툰 그림체로 그리지 말고, 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)을 그대로 유지하면서 15개 각 이모티콘의 문구와 상황 프롬프트에 맞게 실제 사람의 자연스러운 표정(활짝 웃기, 눈물 흘리며 웃기, 울상, 놀람, 윙크, 파이팅, 하품, 뿌듯한 미소 등)으로 생생하게 변화시켜줘. 얼굴은 실제 사진처럼 유지하고 몸통은 머리가 큰 귀여운 비율(약 1.8~2등신)로 포즈와 소품을 표현해 15개 모두 동일 인물임이 한눈에 보이게 완성해줘.\n"
-                : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, 15개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘.\n";
+                ? "5. [핵심 - 실제 사진 얼굴(Photorealistic Face) 유지 + 프롬프트 맞춤 실제 표정 변화]: 얼굴 부분은 절대 애니메이션·만화·카툰 그림체로 그리지 말고, 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)을 그대로 유지하면서 " + n + "개 각 이모티콘의 문구와 상황 프롬프트에 맞게 실제 사람의 자연스러운 표정(활짝 웃기, 눈물 흘리며 웃기, 울상, 놀람, 윙크, 파이팅, 하품, 뿌듯한 미소 등)으로 생생하게 변화시켜줘. 얼굴은 실제 사진처럼 유지하고 몸통은 머리가 큰 귀여운 비율(약 1.8~2등신)로 포즈와 소품을 표현해줘. " + subjectRule + "\n"
+                : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, " + n + "개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘. " + subjectRule + "\n";
+
+        String layoutRule2 = (n == 1)
+                ? "2. 중앙에 정확히 1개의 독립된 이모티콘만 크게 배치해줘.\n"
+                : "2. 반드시 가로 " + cols + "열 x 세로 " + rows + "행 격자 배치로 정확히 " + n + "개의 독립된 이모티콘만 균등한 간격과 동일한 여백으로 배치해줘."
+                + ((n < cols * rows) ? " (마지막 줄 남는 " + (cols * rows - n) + "칸은 순수 흰색 #FFFFFF으로 비워둘 것!)" : "")
+                + " (절대 문구를 중복해서 넣거나 정해진 개수를 초과하지 말 것!)\n";
 
         String introLine = "real_face_bighead".equals(selectedMoodId)
-                ? "첨부한 사진 속 인물의 실제 사진 얼굴을 그대로 살려 '실사 처럼' 스타일의 카카오톡 이모티콘 시트를 제작해줘.\n"
-                : "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 카카오톡 스타일 이모티콘 시트를 제작해줘.\n";
+                ? "첨부한 사진 속 인물의 실제 사진 얼굴을 그대로 살려 '실사 처럼' 스타일의 카카오톡 이모티콘 " + n + "종 시트를 제작해줘.\n"
+                : "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 카카오톡 스타일 이모티콘 " + n + "종 시트를 제작해줘.\n";
 
         return introLine
                 + moodDesc + "\n\n"
                 + "[필수 레이아웃 규칙 - 절대 엄수]\n"
                 + "1. 배경은 순수 흰색(#FFFFFF)으로 하고, 격자 선 없이 충분한 흰색 여백을 두어 미니멀한 메신저 스티커 미리보기 레이아웃으로 구성해줘.\n"
-                + "2. 반드시 가로 3열(한 줄에 정확히 3개) x 세로 5행(총 5줄) = 정확히 15개의 독립된 이모티콘만 균등한 간격과 동일한 여백으로 배치해줘. (절대 한 줄에 4개를 넣거나 문구를 중복해서 넣지 말 것!)\n"
+                + layoutRule2
                 + "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
                 + "4. " + lang.fontInstruction + "\n"
                 + characterRule
                 + "6. 표정과 손동작은 크고 과장되게 표현하고, 하트·별·눈물·땀방울·충격선·불꽃·폭죽 같은 귀여운 효과를 넣어 감정이 한눈에 보이게 해줘.\n\n"
-                + "문구는 다음 15개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
-                + "[3열 x 5행 문구 및 표준 상황·소품 구성 (중복 없이 정확히 아래 순서대로 배치)]\n"
+                + "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
+                + "[" + cols + "열 x " + rows + "행 문구 및 상황·소품 구성 (총 " + n + "개, 중복 없이 정확히 아래 순서대로 배치)]\n"
                 + rowsSb + "\n\n"
                 + "각 문구에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 카카오톡 이모티콘 시트 느낌으로 완성해줘.";
     }
@@ -2518,7 +2766,12 @@ public class MainActivity extends AppCompatActivity {
         saveCurrentSettings();
         final int modelIdx = modelSpinner.getSelectedItemPosition();
         final String preferredModel = (modelIdx >= 0 && modelIdx < MODEL_IDS.length) ? MODEL_IDS[modelIdx] : MODEL_IDS[0];
-        final List<String> phrases = getCurrentPhrasesList();
+        final int stickerCount = Math.max(1, Math.min(15, selectedStickerCount));
+        final int[] gridDims = OnDeviceStickerEngine.getGridDimensions(stickerCount);
+        final String aspectRatio = OnDeviceStickerEngine.getAspectRatioForCount(stickerCount);
+        final boolean keepAllPeople = "all".equals(selectedSubjectMode);
+        final List<String> allPhrases = getCurrentPhrasesList();
+        final List<String> phrases = new ArrayList<>(allPhrases.subList(0, stickerCount));
         final String prompt = promptEditText.getText().toString().trim().isEmpty()
                 ? buildStickerPromptLocally()
                 : promptEditText.getText().toString().trim();
@@ -2529,36 +2782,44 @@ public class MainActivity extends AppCompatActivity {
         final String langLabel = getSelectedLanguagePreset().label;
 
         bottomNextBtn.setEnabled(false);
-        showProgressModal("1/4단계: 인물 중앙 크롭 중...", "스마트폰 내부에서 인물 중심 비율로 사진을 크롭하고 있습니다.");
+        showProgressModal(
+                keepAllPeople ? "1/4단계: 단체 사진 정규화 중..." : "1/4단계: 주인공 인물 크롭 중...",
+                keepAllPeople
+                        ? "사진 속 모든 인물이 잘리지 않도록 전체 프레임을 준비하고 있습니다."
+                        : "스마트폰 내부에서 인물 중심 비율로 사진을 크롭하고 있습니다.");
 
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Bitmap step1Bmp = OnDeviceStickerEngine.cropPersonCenter(selectedPhotoBytes, 1024);
+                    Bitmap step1Bmp = OnDeviceStickerEngine.cropPersonCenter(selectedPhotoBytes, 1024, keepAllPeople);
 
                     updateProgressModal("2/4단계: 흰색 배경 분리 중...",
-                            "사용자의 Gemini API 키로 인물 외 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.");
-                    Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhite(apiKey, step1Bmp);
+                            keepAllPeople
+                                    ? "사진 속 모든 인물을 유지하면서 배경만 순수 흰색(#FFFFFF)으로 분리하고 있습니다."
+                                    : "주인공 1명을 중심으로 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.");
+                    Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhite(apiKey, step1Bmp, keepAllPeople);
 
-                    updateProgressModal("3/4단계: 3×5 이모티콘 시트 생성 중...",
-                            "선택하신 분위기(" + moodLabel + ")와 15개 문구·포즈로 2D SD 이모티콘 시트를 생성하고 있습니다 (약 20~40초 소요).");
+                    updateProgressModal("3/4단계: " + stickerCount + "종 이모티콘 생성 중...",
+                            "선택하신 화풍(" + moodLabel + ")과 " + stickerCount + "개 문구·포즈로 이모티콘을 생성하고 있습니다 (약 20~40초 소요).");
                     OnDeviceStickerEngine.PairResult sheetPair = OnDeviceStickerEngine.generateStickerSheet(
-                            apiKey, step2Bmp, prompt, preferredModel);
+                            apiKey, step2Bmp, prompt, preferredModel, aspectRatio);
 
-                    updateProgressModal("4/4단계: 15종 자동 슬라이싱 및 배경 처리 중...",
-                            "스마트폰 내부에서 15개 스티커 분할, " + ("transparent".equals(bgMode) ? "투명 배경(PNG)" : "흰색 배경") + " 처리 및 ZIP 압축을 수행 중입니다.");
+                    updateProgressModal("4/4단계: " + stickerCount + "종 자동 슬라이싱 및 배경 처리 중...",
+                            "스마트폰 내부에서 " + stickerCount + "개 스티커 분할, " + ("transparent".equals(bgMode) ? "투명 배경(PNG)" : "흰색 배경") + " 처리 및 ZIP 압축을 수행 중입니다.");
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
-                            sheetPair.bitmap, phrases, bgMode, stickerSize, sheetPair.model);
+                            sheetPair.bitmap, phrases, bgMode, stickerSize, sheetPair.model,
+                            gridDims[0], gridDims[1], stickerCount);
 
                     lastRawSheetBitmap = sheetPair.bitmap;
                     lastPhrases = phrases;
+                    lastStickerCount = stickerCount;
                     lastMoodLabel = moodLabel;
                     lastLanguageLabel = langLabel;
                     lastUsedModel = sheetPair.model;
                     lastSliceResult = sr;
 
-                    final String zipName = "kakao_stickers_15pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
+                    final String zipName = "kakao_stickers_" + stickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     try {
                         writeBytesToDownloads(sr.zipBytes, "application/zip", zipName);
                     } catch (Exception ignored) {
@@ -2605,10 +2866,12 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void run() {
                 try {
+                    int[] dims = OnDeviceStickerEngine.getGridDimensions(lastStickerCount);
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
-                            lastRawSheetBitmap, lastPhrases, newBgMode, selectedStickerSize, lastUsedModel);
+                            lastRawSheetBitmap, lastPhrases, newBgMode, selectedStickerSize, lastUsedModel,
+                            dims[0], dims[1], lastStickerCount);
                     lastSliceResult = sr;
-                    final String zipName = "kakao_stickers_15pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
+                    final String zipName = "kakao_stickers_" + lastStickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -2633,6 +2896,13 @@ public class MainActivity extends AppCompatActivity {
         resultEmptyStateBox.setVisibility(View.GONE);
         resultContentCard.setVisibility(View.VISIBLE);
 
+        int cnt = sr.stickers.size();
+        if (resultTitleTv != null) {
+            resultTitleTv.setText("✅ 이모티콘 " + cnt + "종 자체 생성 완료");
+        }
+        if (inspectOriginalBtn != null) {
+            inspectOriginalBtn.setText("🔍 개별 이모티콘 원본 사이즈로 하나씩 확인하기 (1 / " + cnt + ")");
+        }
         boolean isTrans = "transparent".equalsIgnoreCase(sr.bgMode);
         resultMetaBadge.setText((isTrans ? "투명 PNG" : "흰색 배경") + " · " + sr.stickerSize + "px");
         resultStatusBanner.setText("✅ 기기 내 Downloads/KakaoStickers/" + savedZipName + " 자동 저장 완료 (모델: " + sr.usedModel + ")");
