@@ -50,6 +50,7 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -83,6 +84,10 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_DEFAULT_EMAIL = "default_recipient_email";
     private static final String KEY_DEFAULT_BG = "default_bg_mode";
     private static final String KEY_DEFAULT_SIZE = "default_sticker_size";
+    private static final String KEY_LAST_PHRASES_JSON = "last_phrases_json";
+    private static final String KEY_LAST_SCENES_JSON = "last_scenes_json";
+    private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
+    private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
 
     private static final int TAG_BASE_SP = 0x7F0A0001;
 
@@ -543,7 +548,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.4 (1~15개 선택 · 인물 선택)");
+        subTv.setText("단계별 탭 마법사 · v4.5 (저장 재사용 · AI 모습 자동생성)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1470,6 +1475,66 @@ public class MainActivity extends AppCompatActivity {
         embLp.bottomMargin = dp(8);
         langCard.addView(editModeBar, embLp);
 
+        // AI Auto-Generate Pose Prompts from Entered Phrases Button
+        Button autoPoseBtn = new Button(this);
+        autoPoseBtn.setText("✨ 출력 글자에 맞춰 모습(포즈) 프롬프트 자동 생성");
+        autoPoseBtn.setAllCaps(false);
+        setScaledSp(autoPoseBtn, 12.5f);
+        autoPoseBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        autoPoseBtn.setTextColor(Color.WHITE);
+        autoPoseBtn.setBackground(roundedBox(Color.parseColor("#2563EB"), 0, 0, 10));
+        autoPoseBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                autoGenerateAllPosePromptsFromPhrases();
+            }
+        });
+        LinearLayout.LayoutParams apbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        apbLp.bottomMargin = dp(6);
+        langCard.addView(autoPoseBtn, apbLp);
+
+        // Preset Save & Load Row (재사용을 위한 저장 / 불러오기)
+        LinearLayout presetRow = new LinearLayout(this);
+        presetRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button savePresetBtn = new Button(this);
+        savePresetBtn.setText("💾 현재 글자·모습 저장");
+        savePresetBtn.setAllCaps(false);
+        setScaledSp(savePresetBtn, 12f);
+        savePresetBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        savePresetBtn.setTextColor(COLOR_KAKAO_YELLOW);
+        savePresetBtn.setBackground(roundedBox(COLOR_KAKAO_BROWN, 0, 0, 10));
+        savePresetBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSavePresetDialog();
+            }
+        });
+        LinearLayout.LayoutParams spbLp = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        spbLp.rightMargin = dp(6);
+        presetRow.addView(savePresetBtn, spbLp);
+
+        Button loadPresetBtn = new Button(this);
+        loadPresetBtn.setText("📂 저장된 세트 불러오기");
+        loadPresetBtn.setAllCaps(false);
+        setScaledSp(loadPresetBtn, 12f);
+        loadPresetBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        loadPresetBtn.setTextColor(COLOR_KAKAO_BROWN);
+        loadPresetBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, COLOR_KAKAO_BROWN, 1, 10));
+        loadPresetBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openLoadPresetDialog();
+            }
+        });
+        presetRow.addView(loadPresetBtn, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        LinearLayout.LayoutParams prLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        prLp.bottomMargin = dp(8);
+        langCard.addView(presetRow, prLp);
+
         // 3x5 Editable Phrases & Poses Grid
         phrasesGrid = new GridLayout(this);
         phrasesGrid.setColumnCount(3);
@@ -1523,6 +1588,7 @@ public class MainActivity extends AppCompatActivity {
                 public void onChanged() {
                     if (!isUpdatingPhrasesProgrammatically) {
                         refreshPromptIfAuto();
+                        saveLastPhrasesAndScenes();
                     }
                 }
             });
@@ -1543,6 +1609,7 @@ public class MainActivity extends AppCompatActivity {
                 public void onChanged() {
                     if (!isUpdatingPhrasesProgrammatically) {
                         refreshPromptIfAuto();
+                        saveLastPhrasesAndScenes();
                     }
                 }
             });
@@ -2280,8 +2347,20 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout.LayoutParams dpLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dpLp.topMargin = dp(6);
-        dpLp.bottomMargin = dp(14);
+        dpLp.bottomMargin = dp(10);
         box.addView(dlgPhraseEdit, dpLp);
+
+        final Button singleAutoPoseBtn = new Button(this);
+        singleAutoPoseBtn.setText("✨ 이 글자로 모습 프롬프트 자동 생성");
+        singleAutoPoseBtn.setAllCaps(false);
+        setScaledSp(singleAutoPoseBtn, 12f);
+        singleAutoPoseBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        singleAutoPoseBtn.setTextColor(Color.WHITE);
+        singleAutoPoseBtn.setBackground(roundedBox(Color.parseColor("#2563EB"), 0, 0, 10));
+        LinearLayout.LayoutParams sapLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        sapLp.bottomMargin = dp(12);
+        box.addView(singleAutoPoseBtn, sapLp);
 
         TextView sTitle = new TextView(this);
         sTitle.setText("🎭 이모티콘 포즈 / 표정 / 상황 프롬프트");
@@ -2303,6 +2382,58 @@ public class MainActivity extends AppCompatActivity {
         dsLp.topMargin = dp(6);
         box.addView(dlgSceneEdit, dsLp);
 
+        singleAutoPoseBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final String phraseText = dlgPhraseEdit.getText().toString().trim();
+                if (phraseText.isEmpty()) {
+                    Toast.makeText(MainActivity.this, "먼저 출력할 글자를 입력해 주세요!", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                final String apiKey = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
+                if (apiKey.isEmpty()) {
+                    Toast.makeText(MainActivity.this, "먼저 [⚙️ 설정]에서 Gemini API 키를 입력해 주세요!", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                singleAutoPoseBtn.setEnabled(false);
+                singleAutoPoseBtn.setText("⏳ 모습 프롬프트 생성 중...");
+                final String themeLbl = getSelectedThemeLabel();
+                final String moodLbl = getSelectedMoodPreset().label;
+                final boolean keepAll = "all".equals(selectedSubjectMode);
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            List<String> one = new ArrayList<>();
+                            one.add(phraseText);
+                            final List<String> res = OnDeviceStickerEngine.generatePosePromptsFromPhrases(
+                                    apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, one);
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    singleAutoPoseBtn.setEnabled(true);
+                                    singleAutoPoseBtn.setText("✨ 이 글자로 모습 프롬프트 자동 생성");
+                                    if (!res.isEmpty() && !res.get(0).isEmpty()) {
+                                        dlgSceneEdit.setText(res.get(0));
+                                        Toast.makeText(MainActivity.this, "✨ 모습 프롬프트가 자동 입력되었습니다!", Toast.LENGTH_SHORT).show();
+                                    }
+                                }
+                            });
+                        } catch (final Exception e) {
+                            runOnUiThread(new Runnable() {
+                                @Override
+                                public void run() {
+                                    singleAutoPoseBtn.setEnabled(true);
+                                    singleAutoPoseBtn.setText("✨ 이 글자로 모습 프롬프트 자동 생성");
+                                    Toast.makeText(MainActivity.this, "자동 생성 실패: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        }
+                    }
+                }).start();
+            }
+        });
+
         new AlertDialog.Builder(this)
                 .setTitle("#" + (index + 1) + " (" + r + "행 " + c + "열) 문구 & 포즈 편집")
                 .setView(box)
@@ -2312,6 +2443,7 @@ public class MainActivity extends AppCompatActivity {
                         phraseInputs[index].setText(dlgPhraseEdit.getText().toString().trim());
                         sceneInputs[index].setText(dlgSceneEdit.getText().toString().trim());
                         refreshPromptIfAuto();
+                        saveLastPhrasesAndScenes();
                     }
                 })
                 .setNeutralButton("기본값 복원", new DialogInterface.OnClickListener() {
@@ -2666,6 +2798,309 @@ public class MainActivity extends AppCompatActivity {
         if (settingsDefaultEmailInput != null) settingsDefaultEmailInput.setText(savedEmail);
         if (emailInput != null) emailInput.setText(savedEmail);
         if (resendEmailInput != null) resendEmailInput.setText(savedEmail);
+
+        selectedStickerCount = Math.max(1, Math.min(15, prefs.getInt(KEY_LAST_STICKER_COUNT, 3)));
+        restoreLastPhrasesAndScenesIfPresent();
+    }
+
+    private String getSelectedThemeLabel() {
+        if ("fishing".equals(selectedThemeId)) return "낚시 테마";
+        if ("travel".equals(selectedThemeId)) return "여행 테마";
+        return "기본 일상 테마";
+    }
+
+    private void saveLastPhrasesAndScenes() {
+        try {
+            JSONArray pArr = new JSONArray();
+            JSONArray sArr = new JSONArray();
+            for (int i = 0; i < 15; i++) {
+                pArr.put(phraseInputs[i] != null ? phraseInputs[i].getText().toString().trim() : "");
+                sArr.put(sceneInputs[i] != null ? sceneInputs[i].getText().toString().trim() : "");
+            }
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putString(KEY_LAST_PHRASES_JSON, pArr.toString())
+                    .putString(KEY_LAST_SCENES_JSON, sArr.toString())
+                    .putInt(KEY_LAST_STICKER_COUNT, selectedStickerCount)
+                    .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void restoreLastPhrasesAndScenesIfPresent() {
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String pJson = prefs.getString(KEY_LAST_PHRASES_JSON, "");
+            String sJson = prefs.getString(KEY_LAST_SCENES_JSON, "");
+            if (pJson.isEmpty() && sJson.isEmpty()) return;
+
+            isUpdatingPhrasesProgrammatically = true;
+            if (!pJson.isEmpty()) {
+                JSONArray pArr = new JSONArray(pJson);
+                for (int i = 0; i < Math.min(15, pArr.length()); i++) {
+                    String v = pArr.optString(i, "");
+                    if (phraseInputs[i] != null && !v.isEmpty()) {
+                        phraseInputs[i].setText(v);
+                    }
+                }
+            }
+            if (!sJson.isEmpty()) {
+                JSONArray sArr = new JSONArray(sJson);
+                for (int i = 0; i < Math.min(15, sArr.length()); i++) {
+                    String v = sArr.optString(i, "");
+                    if (sceneInputs[i] != null && !v.isEmpty()) {
+                        sceneInputs[i].setText(v);
+                    }
+                }
+            }
+            isUpdatingPhrasesProgrammatically = false;
+        } catch (Exception ignored) {
+            isUpdatingPhrasesProgrammatically = false;
+        }
+    }
+
+    private void autoGenerateAllPosePromptsFromPhrases() {
+        final String apiKey = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
+        if (apiKey.isEmpty()) {
+            Toast.makeText(this, "먼저 우측 상단 [⚙️ 설정]에서 Gemini API 키를 입력해 주세요!", Toast.LENGTH_LONG).show();
+            setSettingsVisible(true);
+            return;
+        }
+        final int count = Math.max(1, Math.min(15, selectedStickerCount));
+        final List<String> targetPhrases = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            String txt = phraseInputs[i].getText().toString().trim();
+            if (txt.isEmpty()) txt = "스티커 " + (i + 1);
+            targetPhrases.add(txt);
+        }
+
+        final String themeLbl = getSelectedThemeLabel();
+        final String moodLbl = getSelectedMoodPreset().label;
+        final boolean keepAll = "all".equals(selectedSubjectMode);
+
+        showProgressModal("✨ 모습(포즈) 프롬프트 자동 생성 중...",
+                "선택하신 테마(" + themeLbl + " · " + moodLbl + ")와 입력된 " + count + "개 글자에 맞춰 상황을 생성하고 있습니다.");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    final List<String> generatedScenes = OnDeviceStickerEngine.generatePosePromptsFromPhrases(
+                            apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, targetPhrases);
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            hideProgressModal();
+                            isUpdatingPhrasesProgrammatically = true;
+                            for (int i = 0; i < Math.min(count, generatedScenes.size()); i++) {
+                                if (sceneInputs[i] != null && !generatedScenes.get(i).isEmpty()) {
+                                    sceneInputs[i].setText(generatedScenes.get(i));
+                                }
+                            }
+                            isUpdatingPhrasesProgrammatically = false;
+                            refreshPromptIfAuto();
+                            saveLastPhrasesAndScenes();
+                            Toast.makeText(MainActivity.this,
+                                    "✨ " + count + "개 글자에 맞는 모습(포즈) 프롬프트가 자동 입력되었습니다!",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            hideProgressModal();
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle("모습 프롬프트 자동 생성 실패")
+                                    .setMessage(e.getMessage())
+                                    .setPositiveButton("확인", null)
+                                    .show();
+                        }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    private void openSavePresetDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(14), dp(20), dp(8));
+
+        TextView descTv = new TextView(this);
+        descTv.setText("현재 입력된 " + selectedStickerCount + "개의 출력 글자와 모습(포즈) 프롬프트를 저장하여 다음에 바로 불러와 재사용할 수 있습니다.");
+        setScaledSp(descTv, 12f);
+        descTv.setTextColor(COLOR_TEXT_SUB);
+        box.addView(descTv);
+
+        final EditText nameEdit = new EditText(this);
+        nameEdit.setText(getSelectedThemeLabel() + " " + selectedStickerCount + "종 세트");
+        nameEdit.setHint("저장할 세트 이름 (예: 가족 낚시 3종)");
+        nameEdit.setSingleLine(true);
+        setScaledSp(nameEdit, 14f);
+        nameEdit.setPadding(dp(12), dp(10), dp(12), dp(10));
+        nameEdit.setBackground(roundedBox(Color.WHITE, Color.parseColor("#CBD5E1"), 1, 10));
+        LinearLayout.LayoutParams neLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        neLp.topMargin = dp(10);
+        box.addView(nameEdit, neLp);
+
+        new AlertDialog.Builder(this)
+                .setTitle("💾 글자·모습 프롬프트 세트 저장")
+                .setView(box)
+                .setPositiveButton("저장", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String name = nameEdit.getText().toString().trim();
+                        if (name.isEmpty()) name = "내 이모티콘 세트";
+                        try {
+                            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                            String existing = prefs.getString(KEY_SAVED_PRESETS_JSON, "[]");
+                            JSONArray arr = new JSONArray(existing);
+
+                            JSONObject item = new JSONObject();
+                            item.put("name", name);
+                            item.put("count", selectedStickerCount);
+                            item.put("themeId", selectedThemeId);
+                            item.put("moodId", selectedMoodId);
+                            item.put("subjectMode", selectedSubjectMode);
+                            item.put("langId", selectedLanguageId);
+
+                            JSONArray pArr = new JSONArray();
+                            JSONArray sArr = new JSONArray();
+                            for (int i = 0; i < 15; i++) {
+                                pArr.put(phraseInputs[i].getText().toString().trim());
+                                sArr.put(sceneInputs[i].getText().toString().trim());
+                            }
+                            item.put("phrases", pArr);
+                            item.put("scenes", sArr);
+
+                            // Put newest preset at the top
+                            JSONArray updated = new JSONArray();
+                            updated.put(item);
+                            for (int i = 0; i < arr.length(); i++) {
+                                updated.put(arr.get(i));
+                            }
+                            prefs.edit().putString(KEY_SAVED_PRESETS_JSON, updated.toString()).apply();
+                            saveLastPhrasesAndScenes();
+                            Toast.makeText(MainActivity.this, "💾 '" + name + "' 세트가 저장되었습니다!", Toast.LENGTH_LONG).show();
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "저장 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("취소", null)
+                .show();
+    }
+
+    private void openLoadPresetDialog() {
+        try {
+            final SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            final JSONArray arr = new JSONArray(prefs.getString(KEY_SAVED_PRESETS_JSON, "[]"));
+            if (arr.length() == 0) {
+                Toast.makeText(this, "저장된 세트가 없습니다. 먼저 [💾 현재 글자·모습 저장]으로 저장해 주세요!", Toast.LENGTH_LONG).show();
+                return;
+            }
+
+            final String[] labels = new String[arr.length()];
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.getJSONObject(i);
+                String name = obj.optString("name", "세트 " + (i + 1));
+                int cnt = obj.optInt("count", 3);
+                JSONArray pArr = obj.optJSONArray("phrases");
+                String preview = "";
+                if (pArr != null && pArr.length() > 0) {
+                    preview = " (" + pArr.optString(0, "")
+                            + (pArr.length() > 1 ? ", " + pArr.optString(1, "") : "") + "...)";
+                }
+                labels[i] = "📌 " + name + " [" + cnt + "종]" + preview;
+            }
+
+            new AlertDialog.Builder(this)
+                    .setTitle("📂 저장된 글자·모습 세트 불러오기")
+                    .setItems(labels, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, final int which) {
+                            try {
+                                final JSONObject chosen = arr.getJSONObject(which);
+                                new AlertDialog.Builder(MainActivity.this)
+                                        .setTitle(chosen.optString("name", "저장된 세트"))
+                                        .setMessage("이 세트의 출력 글자와 모습 프롬프트를 불러오시겠습니까?")
+                                        .setPositiveButton("불러오기", new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface d, int w) {
+                                                applySavedPresetObject(chosen);
+                                            }
+                                        })
+                                        .setNeutralButton("삭제", new DialogInterface.OnClickListener() {
+                                            @Override
+                                            public void onClick(DialogInterface d, int w) {
+                                                try {
+                                                    JSONArray filtered = new JSONArray();
+                                                    for (int k = 0; k < arr.length(); k++) {
+                                                        if (k != which) filtered.put(arr.get(k));
+                                                    }
+                                                    prefs.edit().putString(KEY_SAVED_PRESETS_JSON, filtered.toString()).apply();
+                                                    Toast.makeText(MainActivity.this, "삭제되었습니다.", Toast.LENGTH_SHORT).show();
+                                                } catch (Exception ignored) {
+                                                }
+                                            }
+                                        })
+                                        .setNegativeButton("취소", null)
+                                        .show();
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    })
+                    .setNegativeButton("닫기", null)
+                    .show();
+        } catch (Exception e) {
+            Toast.makeText(this, "불러오기 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void applySavedPresetObject(JSONObject obj) {
+        try {
+            selectedStickerCount = Math.max(1, Math.min(15, obj.optInt("count", 3)));
+            selectedThemeId = obj.optString("themeId", selectedThemeId);
+            selectedMoodId = obj.optString("moodId", selectedMoodId);
+            selectedSubjectMode = obj.optString("subjectMode", selectedSubjectMode);
+            selectedLanguageId = obj.optString("langId", selectedLanguageId);
+
+            JSONArray pArr = obj.optJSONArray("phrases");
+            JSONArray sArr = obj.optJSONArray("scenes");
+
+            isUpdatingPhrasesProgrammatically = true;
+            if (pArr != null) {
+                for (int i = 0; i < Math.min(15, pArr.length()); i++) {
+                    phraseInputs[i].setText(pArr.optString(i, ""));
+                }
+            }
+            if (sArr != null) {
+                for (int i = 0; i < Math.min(15, sArr.length()); i++) {
+                    sceneInputs[i].setText(sArr.optString(i, ""));
+                }
+            }
+            isUpdatingPhrasesProgrammatically = false;
+
+            refreshMoodSelectionUi();
+            refreshThemeTabsUi();
+            if (fishingSpeciesContainer != null) {
+                fishingSpeciesContainer.setVisibility("fishing".equals(selectedThemeId) ? View.VISIBLE : View.GONE);
+            }
+            refreshLanguageTabsUi();
+            refreshStickerCountUi();
+            refreshSubjectModeUi();
+            rebuildPhrasesGridColumns();
+            refreshBottomBarForTab(currentTab);
+            refreshPromptIfAuto();
+            saveLastPhrasesAndScenes();
+
+            Toast.makeText(this, "📂 '" + obj.optString("name", "세트") + "' 불러오기 완료!", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            isUpdatingPhrasesProgrammatically = false;
+            Toast.makeText(this, "적용 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void saveCurrentSettings() {

@@ -213,6 +213,90 @@ public class OnDeviceStickerEngine {
         throw new RuntimeException("번역 결과를 파싱할 수 없습니다.");
     }
 
+    /**
+     * Auto-generates vivid, theme-matched Korean pose/expression/prop prompts for each user-entered sticker phrase.
+     */
+    public static List<String> generatePosePromptsFromPhrases(
+            String apiKey,
+            String themeLabel,
+            String moodLabel,
+            String fishTarget,
+            boolean keepAllPeople,
+            List<String> phrases) throws Exception {
+        int count = phrases != null ? phrases.size() : 0;
+        if (count == 0) {
+            return new ArrayList<>();
+        }
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("API 키가 설정되지 않았습니다. 우측 상단 [⚙️ 설정]에서 Gemini API 키를 먼저 입력해 주세요.");
+        }
+
+        String subjectHint = keepAllPeople
+                ? "사진 속 여러 명(전원)이 함께 어울려 포즈를 취하는 단체 장면"
+                : "주인공 1명이 돋보이는 단독 캐릭터 장면";
+        String fishHint = (themeLabel != null && themeLabel.contains("낚시") && fishTarget != null && !fishTarget.isEmpty())
+                ? "\n- 낚시 대상 어종 참고: " + fishTarget + " (낚시하는 모습 및 대물 인증샷 사진 포즈 적극 활용)"
+                : "";
+
+        String prompt = "당신은 카카오톡 이모티콘 아트 디렉터입니다.\n"
+                + "사용자가 입력한 아래 " + count + "개의 이모티콘 출력 글자 각각에 대해, "
+                + "선택된 테마와 화풍에 딱 맞는 생생한 캐릭터 표정·포즈·손동작·소품·이펙트 묘사 프롬프트를 한국어로 작성해 주세요.\n\n"
+                + "[조건]\n"
+                + "- 테마: " + themeLabel + "\n"
+                + "- 화풍/분위기: " + moodLabel + "\n"
+                + "- 등장 인물: " + subjectHint + fishHint + "\n"
+                + "- 각 항목은 20~55자 이내의 구체적이고 생생한 한국어 장면 묘사(예: '...하는 모습')로 작성할 것\n"
+                + "- 반드시 입력된 글자 순서와 정확히 일치하는 길이 " + count + "개의 JSON 문자열 배열([\"...\", \"...\"])만 반환할 것 (다른 설명 금지)\n\n"
+                + "입력 글자 목록: " + new JSONArray(phrases).toString();
+
+        String[] textModels = new String[]{"gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"};
+        Exception lastErr = null;
+        for (String model : textModels) {
+            try {
+                JSONObject payload = new JSONObject();
+                JSONArray contents = new JSONArray();
+                JSONObject userContent = new JSONObject();
+                JSONArray parts = new JSONArray();
+                parts.put(new JSONObject().put("text", prompt));
+                userContent.put("role", "user");
+                userContent.put("parts", parts);
+                contents.put(userContent);
+                payload.put("contents", contents);
+
+                String respStr = postJson(GEMINI_API_BASE + "/" + model + ":generateContent?key=" + apiKey.trim(), payload.toString(), 30000);
+                JSONObject respJson = new JSONObject(respStr);
+                JSONArray candidates = respJson.optJSONArray("candidates");
+                if (candidates != null && candidates.length() > 0) {
+                    JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
+                    if (content != null) {
+                        JSONArray respParts = content.optJSONArray("parts");
+                        if (respParts != null) {
+                            for (int i = 0; i < respParts.length(); i++) {
+                                String txt = respParts.getJSONObject(i).optString("text", "").trim();
+                                int start = txt.indexOf('[');
+                                int end = txt.lastIndexOf(']');
+                                if (start >= 0 && end > start) {
+                                    JSONArray arr = new JSONArray(txt.substring(start, end + 1));
+                                    if (arr.length() == count) {
+                                        List<String> out = new ArrayList<>(count);
+                                        for (int k = 0; k < count; k++) {
+                                            out.add(arr.optString(k, "").trim());
+                                        }
+                                        return out;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                lastErr = e;
+            }
+        }
+        if (lastErr != null) throw lastErr;
+        throw new RuntimeException("포즈 프롬프트 자동 생성 응답을 파싱할 수 없습니다.");
+    }
+
     public static int[] getGridDimensions(int stickerCount) {
         int n = Math.max(1, Math.min(15, stickerCount));
         int cols = (n == 1) ? 1 : (n == 2 || n == 4) ? 2 : 3;
