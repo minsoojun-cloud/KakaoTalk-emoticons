@@ -195,6 +195,67 @@ public class MainActivity extends AppCompatActivity {
             "부리"
     };
 
+    // 4. GYM Theme 15 scene compositions (근육운동 + 유산소운동)
+    public static final String[] GYM_SCENES = new String[]{
+            "운동복과 무선 이어폰을 착용하고 헬스장 가방을 메고 불타는 의지로 헬스장에 출근하는 모습",
+            "양손에 묵직한 덤벨을 들고 이를 악물며 힘차게 이두박근 덤벨 컬 근육운동을 하는 모습",
+            "러닝머신(트레드밀) 위에서 땀방울을 흩날리며 힘차게 전력 질주 유산소운동을 하는 모습",
+            "어깨에 바벨을 짊어지고 완벽한 자세로 하체 스쿼트 근육운동을 하며 불꽃 오라가 뿜어지는 모습",
+            "실내 사이클(스피닝) 페달을 폭풍처럼 빠르게 밟으며 상쾌하게 유산소운동을 하는 모습",
+            "벤치프레스에 누워 무거운 바벨을 힘껏 밀어 올리며 가슴 근육운동을 하는 역동적인 모습",
+            "줄넘기를 신나게 넘으며 통통 튀는 에너지와 반짝이 이펙트가 터지는 유산소운동 모습",
+            "철봉에 매달려 등 근육에 힘을 주고 멋지게 턱걸이(풀업) 근육운동을 해내는 모습",
+            "천국의 계단(스텝밀)을 오르며 땀을 뻘뻘 흘리고 영혼이 살짝 나간 코믹한 유산소운동 모습",
+            "바닥 매트 위에서 부들부들 떨면서도 끝까지 버티며 복근 플랭크 근육운동을 하는 모습",
+            "거대한 바벨 데드리프트를 번쩍 들어 올리며 위풍당당하게 근육운동 성공을 외치는 모습",
+            "버피테스트를 마치고 바닥에 대자로 뻗어 땀을 식히며 뿌듯해하는 유산소운동 모습",
+            "헬스장 거울 앞에서 양팔 이두박근을 불끈 쥐고 자랑스럽게 득근 인증샷 사진 포즈 잡는 모습",
+            "운동 후 프로틴 쉐이커 통을 높이 들고 반짝이는 눈으로 시원하게 단백질 원샷하는 모습",
+            "땀에 젖은 수건을 목에 걸고 엄지척하며 폭죽과 함께 오운완(오늘 운동 완료) 인증샷 포즈 잡는 모습"
+    };
+
+    public static final String[] GYM_STRENGTH_SCENES = new String[]{
+            "운동 장갑과 리프팅 벨트를 착용하고 의욕 넘치게 웨이트 존으로 입장하는 근육운동 모습",
+            "양손에 묵직한 덤벨을 들고 힘차게 이두박근 덤벨 컬 근육운동을 하는 모습",
+            "벤치프레스에서 바벨을 힘껏 밀어 올리며 가슴 펌핑 근육운동을 하는 모습",
+            "어깨에 바벨을 메고 깊은 자세로 하체 스쿼트 근육운동을 하는 불꽃 오라 모습",
+            "거대한 원판이 끼워진 바벨 데드리프트를 힘차게 들어 올리는 근육운동 모습",
+            "철봉에 매달려 힘차게 턱걸이(풀업) 등 근육운동을 성공하는 모습",
+            "덤벨을 머리 위로 힘차게 밀어 올리며 숄더프레스 어깨 근육운동을 하는 모습",
+            "케이블 머신을 양손으로 힘껏 당기며 등·가슴 근육에 집중하는 모습",
+            "레그프레스 머신을 다리로 힘껏 밀어내며 하체 근력을 불태우는 모습",
+            "바닥 매트 위에서 부들부들 떨면서도 버티는 복근 플랭크 근육운동 모습",
+            "케틀벨을 역동적으로 스윙하며 전신 근력을 폭발시키는 근육운동 모습",
+            "세트 사이 땀을 닦으며 묵직한 덤벨을 바라보고 다시 의지를 다지는 모습",
+            "거울 앞에서 양팔 알통(이두박근)을 불끈 자랑하며 득근 인증샷 포즈 잡는 모습",
+            "운동 직후 프로틴 쉐이커를 흔들며 행복하게 단백질 보충하는 모습",
+            "수건을 목에 걸고 덤벨을 든 채 엄지척하며 오운완(득근 완료) 인증 포즈 잡는 모습"
+    };
+
+    public static final String[] GYM_CARDIO_SCENES = new String[]{
+            "러닝화와 스마트워치를 세팅하고 상쾌하게 유산소 워밍업 스트레칭을 하는 모습",
+            "러닝머신(트레드밀) 위에서 땀방울을 날리며 힘차게 달리는 유산소운동 모습",
+            "실내 사이클(스피닝) 페달을 신나게 밟으며 바람을 가르는 유산소운동 모습",
+            "줄넘기를 리듬감 있게 넘으며 음표와 반짝이가 튀는 유산소운동 모습",
+            "천국의 계단(스텝밀)을 오르며 땀을 뻘뻘 흘리는 코믹한 유산소운동 모습",
+            "로잉머신 손잡이를 힘차게 당기며 전신 유산소 에너지를 불태우는 모습",
+            "역동적으로 팔다리를 벌려 뛰는 점핑잭 유산소운동을 신나게 하는 모습",
+            "버피테스트 점프를 하며 불꽃 칼로리가 활활 타오르는 유산소운동 모습",
+            "복싱 글러브를 끼고 샌드백에 펀치를 날리며 스트레스를 푸는 유산소운동 모습",
+            "일립티컬 머신 위에서 활기차게 팔다리를 교차하며 땀 흘리는 유산소운동 모습",
+            "스마트워치의 칼로리 소모 기록을 보며 눈이 반짝이며 감탄하는 모습",
+            "유산소 폭주 후 땀을 뻘뻘 흘리며 물병을 벌컥벌컥 마시는 시원한 모습",
+            "매트 위에서 시원하게 전신 쿨다운 스트레칭을 하며 개운해하는 모습",
+            "땀에 젖은 상쾌한 얼굴로 하늘을 향해 양팔을 들고 환호하는 유산소 완료 모습",
+            "수건을 목에 걸고 브이(V)를 그리며 오운완(유산소 완료) 인증샷 포즈 잡는 모습"
+    };
+
+    public static final String[] GYM_WORKOUT_TYPES = new String[]{
+            "전체 (근육운동 + 유산소운동)",
+            "🏋️ 근육운동 집중 (웨이트)",
+            "🏃 유산소운동 집중 (카디오)"
+    };
+
     public static class MoodPreset {
         public final String id;
         public final String icon;
@@ -221,6 +282,7 @@ public class MainActivity extends AppCompatActivity {
         public final String[] defaultPhrases;
         public final String[] fishingPhrases;
         public final String[] travelPhrases;
+        public final String[] gymPhrases;
 
         public LanguagePreset(
                 String id,
@@ -229,7 +291,8 @@ public class MainActivity extends AppCompatActivity {
                 String fontInstruction,
                 String[] defaultPhrases,
                 String[] fishingPhrases,
-                String[] travelPhrases) {
+                String[] travelPhrases,
+                String[] gymPhrases) {
             this.id = id;
             this.flag = flag;
             this.label = label;
@@ -237,11 +300,13 @@ public class MainActivity extends AppCompatActivity {
             this.defaultPhrases = defaultPhrases;
             this.fishingPhrases = fishingPhrases;
             this.travelPhrases = travelPhrases;
+            this.gymPhrases = gymPhrases;
         }
 
         public String[] getPhrasesForTheme(String themeId) {
             if ("fishing".equals(themeId)) return fishingPhrases;
             if ("travel".equals(themeId)) return travelPhrases;
+            if ("gym".equals(themeId)) return gymPhrases;
             return defaultPhrases;
         }
     }
@@ -268,7 +333,9 @@ public class MainActivity extends AppCompatActivity {
             new MoodPreset("fishing", "🎣", "낚시 테마", "낚시 모습 & 대물 인증샷 포즈", "강태공 필수",
                     "열정 넘치고 생동감 있는 낚시꾼(강태공) 2D 카카오톡 SD 이모티콘 스타일로 표현해줘. 구명조끼·낚시 모자·낚시 조끼 차림으로 낚싯대 캐스팅과 입질 대기, 짜릿한 챔질(히트!) 하는 모습과 광어·참돔·돌돔·갈치·문어·부리(대방어/부시리) 등 큰 생선을 잡았을 때 두 손으로 들고 자랑스럽게 사진 포즈(인증샷 포즈)를 잡는 모습을 역동적이고 유쾌하게 완성해줘."),
             new MoodPreset("travel", "✈️", "여행 테마", "설레는 출발·인증샷·맛집·힐링", "여행 필수",
-                    "설레고 자유로운 여행자 감성의 2D 카카오톡 SD 이모티콘 스타일로 표현해줘. 캐리어·여권·카메라·선글라스·배낭 등 여행 소품과 함께 공항 출발, 유명 명소 인증샷 포즈, 현지 맛집 탐방, 휴양지 힐링 등 즐겁고 생생한 여행 리액션으로 완성해줘.")
+                    "설레고 자유로운 여행자 감성의 2D 카카오톡 SD 이모티콘 스타일로 표현해줘. 캐리어·여권·카메라·선글라스·배낭 등 여행 소품과 함께 공항 출발, 유명 명소 인증샷 포즈, 현지 맛집 탐방, 휴양지 힐링 등 즐겁고 생생한 여행 리액션으로 완성해줘."),
+            new MoodPreset("gym", "💪", "GYM 헬스 테마", "근육운동·유산소·오운완 포즈", "오운완 필수",
+                    "열정 넘치고 건강한 헬스/피트니스 2D 카카오톡 SD 이모티콘 스타일로 표현해줘. 운동복·헤드밴드·수건·프로틴 쉐이커 차림으로 덤벨·벤치프레스·스쿼트·데드리프트·풀업 등 근육운동(웨이트)과 러닝머신·사이클·줄넘기·천국의 계단·버피 등 유산소운동, 그리고 득근·오운완 인증샷 포즈를 생동감 넘치게 완성해줘.")
     );
 
     private static final List<LanguagePreset> LANGUAGE_PRESETS = Arrays.asList(
@@ -277,35 +344,40 @@ public class MainActivity extends AppCompatActivity {
                     "글씨는 굵고 가독성 높은 둥근 한글 손글씨/고딕 폰트 스타일로 정확하고 또렷하게 써줘.",
                     new String[]{"ㅋㅋㅋㅋ", "오늘도 고생 많았어요", "미안해요", "좋아요", "힘내요", "사랑해요", "더워요", "피곤해요", "최고", "오예", "안녕", "응원해요", "맛점하세요", "확인완료", "꿀잼"},
                     new String[]{"출조 가즈아!", "입질 온다 집중!", "히트다 히트!", "대물 광어 잡았다!", "참돔 손맛 최고!", "전설의 돌돔 인증!", "은빛 갈치 대박!", "대왕 문어 히트!", "몬스터 부리 제압!", "뜰채 빨리 가져와!", "오늘 만쿨 확정!", "놓쳤다 아까비..", "힐링 낚시 중~", "선장님 포인트 최고!", "오늘 저녁은 회 파티!"},
-                    new String[]{"여행 출발!", "비행기 탑승 완료", "도착! 날씨 최고", "여긴 꼭 찍어야 해", "현지 맛집 대성공", "길 잃었어 어디지?", "쇼핑 플렉스!", "완전 힐링 중~", "인생샷 건졌다!", "체력 방전 숙소로..", "야경 너무 예쁘다", "건배! 여행 최고", "선물 사갈게!", "돌아가기 싫어요", "다음에 또 가자!"}
+                    new String[]{"여행 출발!", "비행기 탑승 완료", "도착! 날씨 최고", "여긴 꼭 찍어야 해", "현지 맛집 대성공", "길 잃었어 어디지?", "쇼핑 플렉스!", "완전 힐링 중~", "인생샷 건졌다!", "체력 방전 숙소로..", "야경 너무 예쁘다", "건배! 여행 최고", "선물 사갈게!", "돌아가기 싫어요", "다음에 또 가자!"},
+                    new String[]{"헬스장 출근!", "득근 가즈아!", "유산소 폭주!", "하체 불태우는 중", "사이클 전력 질주!", "가슴 펌핑 최고!", "칼로리 순삭!", "등 근육 찢었다!", "천국의 계단 살려줘..", "플랭크 1분만 더!", "3대 중량 갱신!", "버피 탈진 완료..", "오늘 펌핑 미쳤다!", "단백질 충전!", "오운완 인증!"}
             ),
             new LanguagePreset(
                     "en", "🇺🇸", "English",
                     "Write the English text in bold, cute, rounded comic lettering with high legibility above each character.",
                     new String[]{"LOL", "Great job today!", "So sorry!", "Love it!", "You got this!", "Love you!", "So hot!", "So tired...", "The Best!", "Oh Yeah!", "Hello!", "Cheering for you!", "Enjoy lunch!", "Checked!", "So fun!"},
                     new String[]{"Gone Fishing!", "Wait for the bite!", "FISH ON! HIT!", "Huge Flounder!", "Red Seabream!", "Monster Rockbream!", "Silver Hairtail!", "Giant Octopus!", "Big Amberjack!", "Get the net!", "Full Cooler!", "It got away..", "Chill Fishing~", "Best Captain!", "Sashimi Party!"},
-                    new String[]{"Trip Time!", "On Board!", "Arrived! Sunny!", "Photo Spot!", "Yummy Local Food!", "Where am I?", "Shopping Spree!", "Pure Healing~", "Best Shot Ever!", "So Exhausted..", "Amazing Night View!", "Cheers! Best Trip!", "Got Souvenirs!", "Don't wanna leave", "Let's go again!"}
+                    new String[]{"Trip Time!", "On Board!", "Arrived! Sunny!", "Photo Spot!", "Yummy Local Food!", "Where am I?", "Shopping Spree!", "Pure Healing~", "Best Shot Ever!", "So Exhausted..", "Amazing Night View!", "Cheers! Best Trip!", "Got Souvenirs!", "Don't wanna leave", "Let's go again!"},
+                    new String[]{"Gym Time!", "Lift Heavy!", "Cardio Mode!", "Leg Day Fire!", "Spin Fast!", "Chest Pump!", "Burn Calories!", "Pull-Up King!", "Stairmaster Help..", "Hold That Plank!", "New PR Today!", "Burpee KO..", "Flexing Gains!", "Protein Shake!", "Workout Done!"}
             ),
             new LanguagePreset(
                     "ja", "🇯🇵", "日本語",
                     "文字は太くて読みやすい丸ゴシック・手書き風の日本語フォントで、キャラクターの頭上に正確かつ鮮明に配置してください。",
                     new String[]{"wwww", "今日もお疲れ様！", "ごめんね", "いいね！", "ファイト！", "大好き！", "暑い〜", "疲れた…", "最高！", "やったー！", "こんにちは！", "応援してるよ！", "ランチ楽しんで！", "確認完了！", "超ウケる！"},
                     new String[]{"釣りに出発！", "アタリ待ち集中！", "ヒット！きたー！", "座布団ヒラメ釣れた！", "大物マダイ最高！", "幻のイシダイ！", "銀太刀魚大漁！", "大ダコゲット！", "巨大ブリ制覇！", "タモ網お願い！", "クーラー満タン！", "バラした悔しい…", "のんびり釣り中♪", "船長ポイント最高！", "今夜は刺身パーティー！"},
-                    new String[]{"旅行に出発！", "搭乗完了！", "到着！天気最高", "ここで記念撮影！", "ご当地グルメ最高", "道に迷った…", "爆買いモード！", "最高の癒やし〜", "神ショット撮れた！", "体力ゼロでホテルへ", "夜景がキレイ！", "乾杯！最高の旅", "お土産買ったよ！", "帰りたくない〜", "また行こうね！"}
+                    new String[]{"旅行に出発！", "搭乗完了！", "到着！天気最高", "ここで記念撮影！", "ご当地グルメ最高", "道に迷った…", "爆買いモード！", "最高の癒やし〜", "神ショット撮れた！", "体力ゼロでホテルへ", "夜景がキレイ！", "乾杯！最高の旅", "お土産買ったよ！", "帰りたくない〜", "また行こうね！"},
+                    new String[]{"ジム出勤！", "筋トレ最高！", "有酸素全開！", "脚トレ燃える！", "バイク全力疾走！", "胸パンプ最高！", "カロリー消費！", "懸垂クリア！", "階段マシン限界…", "プランク耐えろ！", "重量更新！", "バーピー撃沈…", "筋肉いい感じ！", "プロテイン補給！", "今日のトレ完了！"}
             ),
             new LanguagePreset(
                     "zh", "🇨🇳", "中文",
                     "文字请使用粗体、圆润可爱的中文手写/圆体字风格，清晰准确地写在每个角色头顶上方。",
                     new String[]{"哈哈哈", "今天辛苦啦", "对不起", "太赞了", "加油！", "爱你哟", "好热啊", "好累哦", "最棒！", "太棒啦！", "你好呀", "为你打气", "午餐愉快", "已确认", "太有趣了"},
                     new String[]{"出发去钓鱼！", "屏住呼吸等咬钩", "中鱼啦！大咬！", "钓到大比目鱼！", "真鲷手感绝了！", "梦幻条石鲷！", "银亮大带鱼！", "抓到大章鱼！", "巨型鰤鱼拿下！", "快拿抄网来！", "今天爆箱啦！", "脱钩跑鱼好可惜", "悠闲垂钓中~", "船长钓点太棒！", "今晚生鱼片大餐！"},
-                    new String[]{"出发去旅行！", "顺利登机啦", "抵达！天气超好", "打卡拍照留念", "当地美食太赞", "迷路了在哪儿？", "买买买太开心！", "度假太治愈啦~", "拍到人生照片！", "累瘫回酒店啦", "夜景太美了吧", "干杯！旅行最棒", "带了伴手礼哦！", "不想回家呀", "下次还要一起去！"}
+                    new String[]{"出发去旅行！", "顺利登机啦", "抵达！天气超好", "打卡拍照留念", "当地美食太赞", "迷路了在哪儿？", "买买买太开心！", "度假太治愈啦~", "拍到人生照片！", "累瘫回酒店啦", "夜景太美了吧", "干杯！旅行最棒", "带了伴手礼哦！", "不想回家呀", "下次还要一起去！"},
+                    new String[]{"去健身房啦！", "撸铁增肌冲！", "有氧暴汗中！", "练腿燃起来！", "动感单车冲刺！", "卧推泵感拉满！", "疯狂燃脂！", "引体向上拿下！", "爬楼机救命啊..", "平板支撑坚持！", "突破新重量！", "波比跳累瘫..", "秀一下肌肉！", "补充蛋白粉！", "今日健身打卡！"}
             ),
             new LanguagePreset(
                     "es", "🇪🇸", "Español",
                     "Escribe el texto en español con letras redondeadas, gruesas y muy legibles encima de la cabeza de cada personaje.",
                     new String[]{"Jajaja", "¡Buen trabajo!", "¡Perdón!", "¡Me encanta!", "¡Ánimo!", "¡Te quiero!", "¡Qué calor!", "Qué sueño...", "¡El mejor!", "¡Genial!", "¡Hola!", "¡Tú puedes!", "¡Buen provecho!", "¡Listo!", "¡Qué divertido!"},
                     new String[]{"¡Vamos de pesca!", "¡Esperando picada!", "¡Picó uno grande!", "¡Gran Lenguado!", "¡Súper Pargo Rojo!", "¡Pargo de Roca!", "¡Pez Sable gigante!", "¡Pulpo Gigante!", "¡Gran Pez Limón!", "¡Trae la red ya!", "¡Nevera llena!", "¡Se escapó casi!", "Pesca tranquila~", "¡Gran Capitán!", "¡Fiesta de Sashimi!"},
-                    new String[]{"¡Nos vamos de viaje!", "¡Listo en el avión!", "¡Llegamos! Qué sol", "¡Foto aquí sí o sí!", "¡Comida deliciosa!", "¿Dónde estoy?", "¡De compras!", "¡Relax total~!", "¡Fotaza perfecta!", "Agotado al hotel..", "¡Qué vista nocturna!", "¡Salud! Gran viaje", "¡Compré regalos!", "¡No quiero volver!", "¡Volvamos pronto!"}
+                    new String[]{"¡Nos vamos de viaje!", "¡Listo en el avión!", "¡Llegamos! Qué sol", "¡Foto aquí sí o sí!", "¡Comida deliciosa!", "¿Dónde estoy?", "¡De compras!", "¡Relax total~!", "¡Fotaza perfecta!", "Agotado al hotel..", "¡Qué vista nocturna!", "¡Salud! Gran viaje", "¡Compré regalos!", "¡No quiero volver!", "¡Volvamos pronto!"},
+                    new String[]{"¡Al gimnasio!", "¡A levantar pesas!", "¡Modo Cardio!", "¡Día de pierna!", "¡Spinning a tope!", "¡Pecho al 100%!", "¡Quema calorías!", "¡Dominadas top!", "¡Escaleras socorro!", "¡Aguanta plancha!", "¡Nuevo récord!", "¡Burpees KO..!", "¡Mira qué bíceps!", "¡Batido proteína!", "¡Entreno listo!"}
             )
     );
 
@@ -367,6 +439,7 @@ public class MainActivity extends AppCompatActivity {
     private String selectedMoodId = "cute";
     private String selectedThemeId = "default";
     private String selectedFishTarget = FISHING_SPECIES[0];
+    private String selectedGymWorkoutType = GYM_WORKOUT_TYPES[0];
     private String selectedLanguageId = "ko";
     private String selectedBgMode = "white";
     private int selectedStickerSize = 108;
@@ -436,6 +509,8 @@ public class MainActivity extends AppCompatActivity {
     private final Map<String, TextView> themeTabViews = new LinkedHashMap<>();
     private LinearLayout fishingSpeciesContainer;
     private final Map<String, TextView> fishingSpeciesChipViews = new LinkedHashMap<>();
+    private LinearLayout gymWorkoutContainer;
+    private final Map<String, TextView> gymWorkoutChipViews = new LinkedHashMap<>();
 
     // Step 2 (Detail Edit) Views
     private final Map<String, TextView> langTabViews = new LinkedHashMap<>();
@@ -477,6 +552,7 @@ public class MainActivity extends AppCompatActivity {
         refreshMoodSelectionUi();
         refreshThemeTabsUi();
         refreshFishingSpeciesChipsUi();
+        refreshGymWorkoutChipsUi();
         refreshLanguageTabsUi();
         refreshBgOptionUi();
         refreshSizeBtnUi();
@@ -613,7 +689,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.8 (최신 Gemini 3.x · 실시간 모델 조회)");
+        subTv.setText("단계별 탭 마법사 · v4.9 (GYM 헬스 · 최신 Gemini 3.x)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1583,16 +1659,17 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(countCard, cardMarginParams());
 
-        // Theme Mode Card (일상 / 낚시 / 여행 + 6대 어종)
+        // Theme Mode Card (일상 / 낚시 / 여행 / GYM)
         LinearLayout themeCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        themeCard.addView(createSectionHeader("2-1", "이모티콘 상황 테마 선택", "일상 · 낚시 · 여행"));
+        themeCard.addView(createSectionHeader("2-1", "이모티콘 상황 테마 선택", "일상 · 낚시 · 여행 · GYM"));
 
-        LinearLayout themeRow = new LinearLayout(this);
-        themeRow.setOrientation(LinearLayout.HORIZONTAL);
+        GridLayout themeGrid = new GridLayout(this);
+        themeGrid.setColumnCount(2);
         String[][] themeDefs = new String[][]{
                 {"default", "💬 기본 일상"},
                 {"fishing", "🎣 낚시 테마"},
-                {"travel", "✈️ 여행 테마"}
+                {"travel", "✈️ 여행 테마"},
+                {"gym", "💪 GYM 테마"}
         };
         for (int i = 0; i < themeDefs.length; i++) {
             final String tId = themeDefs[i][0];
@@ -1613,15 +1690,21 @@ public class MainActivity extends AppCompatActivity {
                     } else if ("travel".equals(tId)) {
                         selectedMoodId = "travel";
                         refreshMoodSelectionUi();
+                    } else if ("gym".equals(tId)) {
+                        selectedMoodId = "gym";
+                        refreshMoodSelectionUi();
                     }
                 }
             });
-            LinearLayout.LayoutParams tBtnLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            if (i < themeDefs.length - 1) tBtnLp.rightMargin = dp(6);
-            themeRow.addView(tBtn, tBtnLp);
+            GridLayout.LayoutParams tBtnLp = new GridLayout.LayoutParams();
+            tBtnLp.width = 0;
+            tBtnLp.columnSpec = GridLayout.spec(i % 2, 1, 1f);
+            tBtnLp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            themeGrid.addView(tBtn, tBtnLp);
             themeTabViews.put(tId, tBtn);
         }
-        themeCard.addView(themeRow);
+        themeCard.addView(themeGrid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Fishing Target Species Box
         fishingSpeciesContainer = new LinearLayout(this);
@@ -1680,11 +1763,67 @@ public class MainActivity extends AppCompatActivity {
         fscLp.topMargin = dp(10);
         themeCard.addView(fishingSpeciesContainer, fscLp);
 
+        // GYM Workout Type Box (전체 / 근육운동 집중 / 유산소운동 집중)
+        gymWorkoutContainer = new LinearLayout(this);
+        gymWorkoutContainer.setOrientation(LinearLayout.VERTICAL);
+        gymWorkoutContainer.setPadding(dp(10), dp(10), dp(10), dp(10));
+        gymWorkoutContainer.setBackground(roundedBox(Color.parseColor("#FEF2F2"), Color.parseColor("#FCA5A5"), 1, 10));
+        gymWorkoutContainer.setVisibility(View.GONE);
+
+        TextView gymHeaderTv = new TextView(this);
+        gymHeaderTv.setText("💪 GYM 운동 유형 선택 (근육운동 · 유산소운동)");
+        setScaledSp(gymHeaderTv, 12f);
+        gymHeaderTv.setTypeface(Typeface.DEFAULT_BOLD);
+        gymHeaderTv.setTextColor(Color.parseColor("#991B1B"));
+        gymWorkoutContainer.addView(gymHeaderTv);
+
+        TextView gymSubTv = new TextView(this);
+        gymSubTv.setText("덤벨·스쿼트·벤치프레스·풀업 등 근육운동과 러닝머신·사이클·줄넘기·천국의 계단 등 유산소운동을 자유롭게 선택하세요.");
+        setScaledSp(gymSubTv, 10.5f);
+        gymSubTv.setTextColor(Color.parseColor("#B91C1C"));
+        LinearLayout.LayoutParams gSubLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gSubLp.topMargin = dp(2);
+        gSubLp.bottomMargin = dp(6);
+        gymWorkoutContainer.addView(gymSubTv, gSubLp);
+
+        HorizontalScrollView gymScroll = new HorizontalScrollView(this);
+        gymScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout gymRow = new LinearLayout(this);
+        gymRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (final String wt : GYM_WORKOUT_TYPES) {
+            TextView chip = new TextView(this);
+            chip.setText(wt);
+            setScaledSp(chip, 11.5f);
+            chip.setTypeface(Typeface.DEFAULT_BOLD);
+            chip.setPadding(dp(12), dp(6), dp(12), dp(6));
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    selectedGymWorkoutType = wt;
+                    refreshGymWorkoutChipsUi();
+                    resetCurrentThemePhrasesAndPoses();
+                }
+            });
+            LinearLayout.LayoutParams cLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cLp.rightMargin = dp(6);
+            gymRow.addView(chip, cLp);
+            gymWorkoutChipViews.put(wt, chip);
+        }
+        gymScroll.addView(gymRow);
+        gymWorkoutContainer.addView(gymScroll);
+
+        LinearLayout.LayoutParams gwcLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        gwcLp.topMargin = dp(10);
+        themeCard.addView(gymWorkoutContainer, gwcLp);
+
         list.addView(themeCard, cardMarginParams());
 
-        // Mood Selector Card (11 Presets including '실사 처럼')
+        // Mood Selector Card (12 Presets including '실사 처럼' & 'GYM 헬스 테마')
         LinearLayout moodCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        moodCard.addView(createSectionHeader("2-2", "전체 스티커 화풍·분위기 선택", "실사 처럼 포함 11종"));
+        moodCard.addView(createSectionHeader("2-2", "전체 스티커 화풍·분위기 선택", "실사 처럼 · GYM 포함 12종"));
 
         GridLayout moodGrid = new GridLayout(this);
         moodGrid.setColumnCount(2);
@@ -1702,6 +1841,8 @@ public class MainActivity extends AppCompatActivity {
                         selectThemeMode("fishing");
                     } else if ("travel".equals(mp.id)) {
                         selectThemeMode("travel");
+                    } else if ("gym".equals(mp.id)) {
+                        selectThemeMode("gym");
                     } else {
                         refreshPromptIfAuto();
                     }
@@ -2529,13 +2670,34 @@ public class MainActivity extends AppCompatActivity {
         if (fishingSpeciesContainer != null) {
             fishingSpeciesContainer.setVisibility("fishing".equals(themeId) ? View.VISIBLE : View.GONE);
         }
+        if (gymWorkoutContainer != null) {
+            gymWorkoutContainer.setVisibility("gym".equals(themeId) ? View.VISIBLE : View.GONE);
+        }
         resetCurrentThemePhrasesAndPoses();
     }
 
     private String[] getCurrentSceneCompositions() {
         if ("fishing".equals(selectedThemeId)) return FISHING_SCENES;
         if ("travel".equals(selectedThemeId)) return TRAVEL_SCENES;
+        if ("gym".equals(selectedThemeId)) {
+            if (GYM_WORKOUT_TYPES[1].equals(selectedGymWorkoutType)) return GYM_STRENGTH_SCENES;
+            if (GYM_WORKOUT_TYPES[2].equals(selectedGymWorkoutType)) return GYM_CARDIO_SCENES;
+            return GYM_SCENES;
+        }
         return DEFAULT_SCENES;
+    }
+
+    private void refreshGymWorkoutChipsUi() {
+        for (Map.Entry<String, TextView> entry : gymWorkoutChipViews.entrySet()) {
+            boolean active = entry.getKey().equals(selectedGymWorkoutType);
+            TextView tv = entry.getValue();
+            tv.setTextColor(active ? Color.WHITE : Color.parseColor("#991B1B"));
+            tv.setBackground(roundedBox(
+                    active ? Color.parseColor("#DC2626") : Color.WHITE,
+                    active ? Color.parseColor("#991B1B") : Color.parseColor("#FCA5A5"),
+                    1,
+                    99));
+        }
     }
 
     private void resetCurrentThemePhrasesAndPoses() {
@@ -3092,6 +3254,8 @@ public class MainActivity extends AppCompatActivity {
             }
         } else if ("travel".equals(selectedThemeId)) {
             moodDesc += "\n[여행 테마 특별 지시사항]: 설레는 여행 출발, 비행기 탑승, 유명 명소 인증샷 사진 포즈, 현지 맛집 탐방, 휴양지 힐링 등 여행의 다채로운 순간과 소품(캐리어, 여권, 카메라, 선글라스)을 생생하게 표현해줘.";
+        } else if ("gym".equals(selectedThemeId)) {
+            moodDesc += "\n[GYM 헬스 테마 특별 지시사항 (" + selectedGymWorkoutType + ")]: 운동복·수건·무선 이어폰·프로틴 쉐이커 등 헬스장 소품과 함께 덤벨·바벨·벤치프레스·스쿼트·데드리프트·풀업 등 근육운동(웨이트)과 러닝머신·사이클·줄넘기·천국의 계단·버피 등 유산소운동, 그리고 땀방울·불꽃·득근/오운완 인증 포즈를 생생하고 역동적으로 표현해줘.";
         }
 
         String customMood = customMoodInput != null ? customMoodInput.getText().toString().trim() : "";
@@ -3381,6 +3545,7 @@ public class MainActivity extends AppCompatActivity {
     private String getSelectedThemeLabel() {
         if ("fishing".equals(selectedThemeId)) return "낚시 테마";
         if ("travel".equals(selectedThemeId)) return "여행 테마";
+        if ("gym".equals(selectedThemeId)) return "GYM 헬스 테마 (" + selectedGymWorkoutType + ")";
         return "기본 일상 테마";
     }
 
@@ -3662,6 +3827,9 @@ public class MainActivity extends AppCompatActivity {
             refreshThemeTabsUi();
             if (fishingSpeciesContainer != null) {
                 fishingSpeciesContainer.setVisibility("fishing".equals(selectedThemeId) ? View.VISIBLE : View.GONE);
+            }
+            if (gymWorkoutContainer != null) {
+                gymWorkoutContainer.setVisibility("gym".equals(selectedThemeId) ? View.VISIBLE : View.GONE);
             }
             refreshLanguageTabsUi();
             refreshStickerCountUi();

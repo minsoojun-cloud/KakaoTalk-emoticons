@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 15,
-  "latestVersionName": "4.8",
-  "releaseNotes": "• 프롬프트·텍스트용 LLM을 최신 Gemini 3.8/3.7/3.6/3.5/3.1 시리즈로 업그레이드\n• 사용자의 Gemini API 키로 실제 사용 가능한 최신 텍스트/이미지 모델 목록 자동 불러오기 지원\n• Google Play Store 등록용 공식 아셋(아이콘 512×512, 그래픽 1024×500, 스크린샷 4종) 추가",
+  "latestVersionCode": 16,
+  "latestVersionName": "4.9",
+  "releaseNotes": "• 💪 GYM 헬스 테마 신규 추가 (근육운동 + 유산소운동 15종 포즈 및 5개 국어 문구)\n• 운동 유형 선택 지원: 전체(근육+유산소) / 🏋️ 근육운동 집중 / 🏃 유산소운동 집중",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }
