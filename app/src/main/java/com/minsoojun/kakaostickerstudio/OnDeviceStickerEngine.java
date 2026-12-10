@@ -51,6 +51,86 @@ public class OnDeviceStickerEngine {
             "gemini-3-pro-image-preview"
     };
 
+    public static final String[] TEXT_MODELS_PRIORITY = new String[]{
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-2.0-flash"
+    };
+
+    public interface UsageListener {
+        void onApiUsage(String model, int inputTokens, int outputTokens, int thinkingTokens, boolean isImageOutput, double costUsd);
+    }
+
+    private static volatile UsageListener usageListener = null;
+
+    public static void setUsageListener(UsageListener listener) {
+        usageListener = listener;
+    }
+
+    public static double calculateCostUsd(String model, int inputTokens, int outputTokens, int thinkingTokens, boolean isImageOutput) {
+        String m = model != null ? model.toLowerCase() : "";
+        double inRate;
+        double outRate;
+        double thinkRate;
+        double imgOutRate;
+
+        if (m.contains("nano-banana-3") || m.contains("3-pro-image")) {
+            inRate = 2.00;
+            thinkRate = 12.00;
+            outRate = 12.00;
+            imgOutRate = 120.00;
+        } else if (m.contains("3.1-flash-image")) {
+            inRate = 0.50;
+            thinkRate = 3.00;
+            outRate = 3.00;
+            imgOutRate = 60.00;
+        } else if (m.contains("image")) {
+            inRate = 0.30;
+            thinkRate = 2.50;
+            outRate = 2.50;
+            imgOutRate = 30.00;
+        } else if (m.contains("2.5-pro")) {
+            inRate = 1.25;
+            thinkRate = 10.00;
+            outRate = 10.00;
+            imgOutRate = 10.00;
+        } else if (m.contains("2.5-flash-lite") || m.contains("2.0-flash")) {
+            inRate = 0.10;
+            thinkRate = 0.40;
+            outRate = 0.40;
+            imgOutRate = 0.40;
+        } else {
+            // gemini-2.5-flash default
+            inRate = 0.30;
+            thinkRate = 2.50;
+            outRate = 2.50;
+            imgOutRate = 30.00;
+        }
+
+        double inCost = (inputTokens / 1_000_000.0) * inRate;
+        double thinkCost = (thinkingTokens / 1_000_000.0) * thinkRate;
+        double outCost;
+        if (isImageOutput) {
+            int effImgTok = outputTokens > 0 ? outputTokens : (m.contains("2.5-flash-image") ? 1290 : 1120);
+            outCost = (effImgTok / 1_000_000.0) * imgOutRate;
+        } else {
+            outCost = (outputTokens / 1_000_000.0) * outRate;
+        }
+        return inCost + thinkCost + outCost;
+    }
+
+    private static void reportUsageFromResponse(String model, JSONObject respJson, boolean isImageOutput) {
+        UsageListener listener = usageListener;
+        if (listener == null || respJson == null) return;
+        JSONObject meta = respJson.optJSONObject("usageMetadata");
+        int promptTok = meta != null ? meta.optInt("promptTokenCount", isImageOutput ? 1200 : 300) : (isImageOutput ? 1200 : 300);
+        int candTok = meta != null ? meta.optInt("candidatesTokenCount", isImageOutput ? 1120 : 200) : (isImageOutput ? 1120 : 200);
+        int thoughtTok = meta != null ? meta.optInt("thoughtsTokenCount", 0) : 0;
+        double costUsd = calculateCostUsd(model, promptTok, candTok, thoughtTok, isImageOutput);
+        listener.onApiUsage(model, promptTok, candTok, thoughtTok, isImageOutput, costUsd);
+    }
+
     public static class SlicedSticker {
         public final int index;
         public final String filename;
@@ -223,6 +303,17 @@ public class OnDeviceStickerEngine {
             String fishTarget,
             boolean keepAllPeople,
             List<String> phrases) throws Exception {
+        return generatePosePromptsFromPhrases(apiKey, themeLabel, moodLabel, fishTarget, keepAllPeople, phrases, TEXT_MODELS_PRIORITY[0]);
+    }
+
+    public static List<String> generatePosePromptsFromPhrases(
+            String apiKey,
+            String themeLabel,
+            String moodLabel,
+            String fishTarget,
+            boolean keepAllPeople,
+            List<String> phrases,
+            String preferredTextModel) throws Exception {
         int count = phrases != null ? phrases.size() : 0;
         if (count == 0) {
             return new ArrayList<>();
@@ -249,9 +340,16 @@ public class OnDeviceStickerEngine {
                 + "- 반드시 입력된 글자 순서와 정확히 일치하는 길이 " + count + "개의 JSON 문자열 배열([\"...\", \"...\"])만 반환할 것 (다른 설명 금지)\n\n"
                 + "입력 글자 목록: " + new JSONArray(phrases).toString();
 
-        String[] textModels = new String[]{"gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite"};
+        List<String> modelsToTry = new ArrayList<>();
+        if (preferredTextModel != null && !preferredTextModel.trim().isEmpty()) {
+            modelsToTry.add(preferredTextModel.trim());
+        }
+        for (String m : TEXT_MODELS_PRIORITY) {
+            if (!modelsToTry.contains(m)) modelsToTry.add(m);
+        }
+
         Exception lastErr = null;
-        for (String model : textModels) {
+        for (String model : modelsToTry) {
             try {
                 JSONObject payload = new JSONObject();
                 JSONArray contents = new JSONArray();
@@ -265,6 +363,7 @@ public class OnDeviceStickerEngine {
 
                 String respStr = postJson(GEMINI_API_BASE + "/" + model + ":generateContent?key=" + apiKey.trim(), payload.toString(), 30000);
                 JSONObject respJson = new JSONObject(respStr);
+                reportUsageFromResponse(model, respJson, false);
                 JSONArray candidates = respJson.optJSONArray("candidates");
                 if (candidates != null && candidates.length() > 0) {
                     JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
@@ -478,6 +577,7 @@ public class OnDeviceStickerEngine {
         String respStr = postJson(endpoint, payload.toString(), 180000);
 
         JSONObject respJson = new JSONObject(respStr);
+        reportUsageFromResponse(model, respJson, true);
         JSONArray candidates = respJson.optJSONArray("candidates");
         if (candidates == null || candidates.length() == 0) {
             return null;

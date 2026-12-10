@@ -1,6 +1,7 @@
 package com.minsoojun.kakaostickerstudio;
 
 import android.Manifest;
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
@@ -63,10 +64,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -85,7 +89,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String PREFS_NAME = "kakao_sticker_native_prefs";
     private static final String KEY_GEMINI_API_KEY = "gemini_api_key";
     private static final String KEY_PREFERRED_MODEL = "preferred_model";
+    private static final String KEY_PREFERRED_TEXT_MODEL = "preferred_text_model";
     private static final String KEY_FONT_SCALE = "app_font_scale";
+    private static final String KEY_SENDER_EMAIL = "sender_email_address";
     private static final String KEY_DEFAULT_EMAIL = "default_recipient_email";
     private static final String KEY_DEFAULT_BG = "default_bg_mode";
     private static final String KEY_DEFAULT_SIZE = "default_sticker_size";
@@ -93,6 +99,12 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_LAST_SCENES_JSON = "last_scenes_json";
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
+    private static final String KEY_LAST_RUN_USD = "last_run_cost_usd";
+    private static final String KEY_LAST_RUN_TOKENS = "last_run_tokens";
+    private static final String KEY_LAST_RUN_MODEL = "last_run_model";
+    private static final String KEY_LAST_RUN_TIME = "last_run_time";
+
+    private static final double KRW_PER_USD = 1400.0;
 
     private static final String VERSION_CHECK_URL =
             "https://raw.githubusercontent.com/minsoojun-cloud/KakaoTalk-emoticons/main/version.json";
@@ -101,6 +113,7 @@ public class MainActivity extends AppCompatActivity {
 
     private static final int REQ_NATIVE_CAMERA = 1002;
     private static final int REQ_NATIVE_GALLERY = 1003;
+    private static final int REQ_PICK_ACCOUNT = 1004;
     private static final int REQ_PERMISSIONS = 2001;
 
     private static final int TAB_PHOTO = 0;
@@ -312,6 +325,20 @@ public class MainActivity extends AppCompatActivity {
             "🧪 gemini-2.0-flash-exp-image-generation (호환용)"
     };
 
+    private static final String[] TEXT_MODEL_IDS = new String[]{
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-2.5-pro",
+            "gemini-2.0-flash"
+    };
+
+    private static final String[] TEXT_MODEL_LABELS = new String[]{
+            "⚡ gemini-2.5-flash (빠른 속도 · 기본 추천)",
+            "💨 gemini-2.5-flash-lite (초저비용 고속)",
+            "🧠 gemini-2.5-pro (고품질 창의적 프롬프트)",
+            "🚀 gemini-2.0-flash (안정형 텍스트)"
+    };
+
     private static final float[] FONT_SCALES = new float[]{0.85f, 1.0f, 1.15f, 1.30f};
     private static final String[] FONT_SCALE_LABELS = new String[]{"작게 (85%)", "보통 (100%)", "크게 (115%)", "아주 크게 (130%)"};
 
@@ -362,9 +389,18 @@ public class MainActivity extends AppCompatActivity {
     // Settings Menu Views
     private EditText apiKeyInput;
     private Spinner modelSpinner;
+    private Spinner textModelSpinner;
     private TextView apiKeyStatusView;
+    private TextView billingSummaryTextView;
     private final Map<Float, TextView> fontScaleBtnViews = new LinkedHashMap<>();
+    private EditText settingsSenderEmailInput;
     private EditText settingsDefaultEmailInput;
+
+    // Live run billing accumulator
+    private final Object billingLock = new Object();
+    private double activeRunCostUsd = 0.0;
+    private int activeRunTokens = 0;
+    private String activeRunModel = "";
 
     // Step 0 (Photo) Views
     private ImageView photoPreviewImage;
@@ -433,6 +469,8 @@ public class MainActivity extends AppCompatActivity {
         refreshFontScaleBtnUi();
         refreshPromptIfAuto();
         updateApiMissingBanner();
+        setupUsageBillingListener();
+        refreshBillingSummaryUi();
         switchToTab(TAB_PHOTO);
         requestInitialPermissionsIfNeeded();
         checkForAppUpdate(false);
@@ -557,7 +595,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.6 (자동 버전 확인 · AI 모습 자동생성)");
+        subTv.setText("단계별 탭 마법사 · v4.7 (LLM 분리 · 요금 확인 · 발신 이메일)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -781,7 +819,7 @@ public class MainActivity extends AppCompatActivity {
         apiCard.addView(keyInputRow);
 
         TextView modelLbl = new TextView(this);
-        modelLbl.setText("이미지 생성 모델 선택");
+        modelLbl.setText("🎨 이미지 생성용 LLM 모델 선택");
         setScaledSp(modelLbl, 12f);
         modelLbl.setTypeface(Typeface.DEFAULT_BOLD);
         modelLbl.setTextColor(COLOR_TEXT_MAIN);
@@ -799,6 +837,26 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         spinLp.topMargin = dp(4);
         apiCard.addView(modelSpinner, spinLp);
+
+        TextView textModelLbl = new TextView(this);
+        textModelLbl.setText("📝 프롬프트 · 텍스트용 LLM 모델 선택");
+        setScaledSp(textModelLbl, 12f);
+        textModelLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        textModelLbl.setTextColor(COLOR_TEXT_MAIN);
+        LinearLayout.LayoutParams tmlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tmlLp.topMargin = dp(10);
+        apiCard.addView(textModelLbl, tmlLp);
+
+        textModelSpinner = new Spinner(this);
+        ArrayAdapter<String> textSpinnerAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, TEXT_MODEL_LABELS);
+        textModelSpinner.setAdapter(textSpinnerAdapter);
+        textModelSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        LinearLayout.LayoutParams tSpinLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tSpinLp.topMargin = dp(4);
+        apiCard.addView(textModelSpinner, tSpinLp);
 
         LinearLayout keyBtnRow = new LinearLayout(this);
         keyBtnRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -871,6 +929,55 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(apiCard, cardMarginParams());
 
+        // Settings Card 1-B: API Billing & Monthly Cumulative Cost Tracker
+        LinearLayout billingCard = createSectionCard("#ECFDF5", "#10B981");
+        billingCard.addView(createSectionHeader("💰", "API 예상 요금 및 이번 달 누적", "실시간 토큰 집계"));
+
+        billingSummaryTextView = new TextView(this);
+        setScaledSp(billingSummaryTextView, 12.5f);
+        billingSummaryTextView.setTextColor(Color.parseColor("#064E3B"));
+        billingSummaryTextView.setPadding(dp(10), dp(10), dp(10), dp(10));
+        billingSummaryTextView.setBackground(roundedBox(Color.WHITE, Color.parseColor("#A7F3D0"), 1, 10));
+        billingCard.addView(billingSummaryTextView);
+
+        Button resetMonthlyBtn = new Button(this);
+        resetMonthlyBtn.setText("🗑️ 이번 달 누적 요금 초기화");
+        resetMonthlyBtn.setAllCaps(false);
+        setScaledSp(resetMonthlyBtn, 12f);
+        resetMonthlyBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        resetMonthlyBtn.setTextColor(Color.parseColor("#065F46"));
+        resetMonthlyBtn.setBackground(roundedBox(Color.WHITE, Color.parseColor("#6EE7B7"), 1, 10));
+        resetMonthlyBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(MainActivity.this)
+                        .setTitle("이번 달 누적 요금 초기화")
+                        .setMessage("이번 달(" + getCurrentYearMonthKey() + ") 앱 내 누적 요금 기록을 0원으로 초기화하시겠습니까?")
+                        .setPositiveButton("초기화", new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                String ym = getCurrentYearMonthKey();
+                                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                                prefs.edit()
+                                        .putFloat("usage_usd_" + ym, 0f)
+                                        .putInt("usage_tokens_" + ym, 0)
+                                        .putInt("usage_runs_" + ym, 0)
+                                        .apply();
+                                refreshBillingSummaryUi();
+                                Toast.makeText(MainActivity.this, "이번 달 누적 요금이 초기화되었습니다.", Toast.LENGTH_SHORT).show();
+                            }
+                        })
+                        .setNegativeButton("취소", null)
+                        .show();
+            }
+        });
+        LinearLayout.LayoutParams rmbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        rmbLp.topMargin = dp(8);
+        billingCard.addView(resetMonthlyBtn, rmbLp);
+
+        list.addView(billingCard, cardMarginParams());
+
         // Settings Card 2: App Font Size Control (글자 크기 변경)
         LinearLayout fontCard = createSectionCard("#FFFFFF", "#E5E8EB");
         fontCard.addView(createSectionHeader("🔠", "앱 글자 크기 변경", "즉시 반영"));
@@ -915,22 +1022,77 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         list.addView(fontCard, cardMarginParams());
 
-        // Settings Card 3: Default Recipient Email
+        // Settings Card 3: Sender & Recipient Email Settings (보내는 메일 주소 · 받는 메일 주소 분리)
         LinearLayout emailSettingsCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        emailSettingsCard.addView(createSectionHeader("📧", "기본 수신 이메일 설정", "완성 시 자동 입력"));
+        emailSettingsCard.addView(createSectionHeader("📧", "이메일 발신 · 수신 주소 설정", "기기 계정 연동"));
+
+        TextView senderLbl = new TextView(this);
+        senderLbl.setText("📤 보내는 메일 주소 (발신자 · 기기 등록 계정)");
+        setScaledSp(senderLbl, 12f);
+        senderLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        senderLbl.setTextColor(COLOR_TEXT_MAIN);
+        emailSettingsCard.addView(senderLbl);
+
+        LinearLayout senderRow = new LinearLayout(this);
+        senderRow.setOrientation(LinearLayout.HORIZONTAL);
+        senderRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams sRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sRowLp.topMargin = dp(4);
+
+        settingsSenderEmailInput = new EditText(this);
+        settingsSenderEmailInput.setHint("보내는 메일 주소 (기기 계정 선택 또는 직접 입력)");
+        settingsSenderEmailInput.setSingleLine(true);
+        settingsSenderEmailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        setScaledSp(settingsSenderEmailInput, 12.5f);
+        settingsSenderEmailInput.setPadding(dp(10), dp(9), dp(10), dp(9));
+        settingsSenderEmailInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        LinearLayout.LayoutParams sseLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        sseLp.rightMargin = dp(6);
+        senderRow.addView(settingsSenderEmailInput, sseLp);
+
+        Button pickAccountBtn = new Button(this);
+        pickAccountBtn.setText("📱 기기 계정");
+        pickAccountBtn.setAllCaps(false);
+        setScaledSp(pickAccountBtn, 11.5f);
+        pickAccountBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        pickAccountBtn.setTextColor(Color.WHITE);
+        pickAccountBtn.setBackground(roundedBox(Color.parseColor("#2563EB"), 0, 0, 10));
+        pickAccountBtn.setPadding(dp(10), 0, dp(10), 0);
+        pickAccountBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                launchDeviceEmailAccountPicker();
+            }
+        });
+        senderRow.addView(pickAccountBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+        emailSettingsCard.addView(senderRow, sRowLp);
+
+        TextView recvLbl = new TextView(this);
+        recvLbl.setText("📥 받는 메일 주소 (수신자 · 완성 시 자동 입력)");
+        setScaledSp(recvLbl, 12f);
+        recvLbl.setTypeface(Typeface.DEFAULT_BOLD);
+        recvLbl.setTextColor(COLOR_TEXT_MAIN);
+        LinearLayout.LayoutParams rlLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlLp.topMargin = dp(10);
+        emailSettingsCard.addView(recvLbl, rlLp);
 
         settingsDefaultEmailInput = new EditText(this);
         settingsDefaultEmailInput.setText("jamesa75@gmail.com");
-        settingsDefaultEmailInput.setHint("기본 수신 이메일 (예: jamesa75@gmail.com)");
+        settingsDefaultEmailInput.setHint("받는 메일 주소 (예: jamesa75@gmail.com)");
         settingsDefaultEmailInput.setSingleLine(true);
         settingsDefaultEmailInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        setScaledSp(settingsDefaultEmailInput, 13f);
-        settingsDefaultEmailInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        setScaledSp(settingsDefaultEmailInput, 12.5f);
+        settingsDefaultEmailInput.setPadding(dp(10), dp(9), dp(10), dp(9));
         settingsDefaultEmailInput.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
-        emailSettingsCard.addView(settingsDefaultEmailInput);
+        LinearLayout.LayoutParams rdiLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rdiLp.topMargin = dp(4);
+        emailSettingsCard.addView(settingsDefaultEmailInput, rdiLp);
 
         Button saveEmailBtn = new Button(this);
-        saveEmailBtn.setText("💾 기본 이메일 저장 및 적용");
+        saveEmailBtn.setText("💾 발신 · 수신 이메일 저장 및 적용");
         saveEmailBtn.setAllCaps(false);
         setScaledSp(saveEmailBtn, 13f);
         saveEmailBtn.setTypeface(Typeface.DEFAULT_BOLD);
@@ -943,12 +1105,12 @@ public class MainActivity extends AppCompatActivity {
                 if (emailInput != null) emailInput.setText(defEmail);
                 if (resendEmailInput != null) resendEmailInput.setText(defEmail);
                 saveCurrentSettings();
-                Toast.makeText(MainActivity.this, "📧 기본 이메일이 저장되었습니다.", Toast.LENGTH_SHORT).show();
+                Toast.makeText(MainActivity.this, "📧 발신/수신 이메일 설정이 저장되었습니다.", Toast.LENGTH_SHORT).show();
             }
         });
         LinearLayout.LayoutParams sebLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
-        sebLp.topMargin = dp(8);
+        sebLp.topMargin = dp(10);
         emailSettingsCard.addView(saveEmailBtn, sebLp);
 
         list.addView(emailSettingsCard, cardMarginParams());
@@ -2603,7 +2765,7 @@ public class MainActivity extends AppCompatActivity {
                             List<String> one = new ArrayList<>();
                             one.add(phraseText);
                             final List<String> res = OnDeviceStickerEngine.generatePosePromptsFromPhrases(
-                                    apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, one);
+                                    apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, one, getSelectedTextModelId());
                             runOnUiThread(new Runnable() {
                                 @Override
                                 public void run() {
@@ -2978,6 +3140,8 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String savedKey = prefs.getString(KEY_GEMINI_API_KEY, "");
         String savedModel = prefs.getString(KEY_PREFERRED_MODEL, MODEL_IDS[0]);
+        String savedTextModel = prefs.getString(KEY_PREFERRED_TEXT_MODEL, TEXT_MODEL_IDS[0]);
+        String savedSenderEmail = prefs.getString(KEY_SENDER_EMAIL, "");
         String savedEmail = prefs.getString(KEY_DEFAULT_EMAIL, "jamesa75@gmail.com");
         selectedBgMode = prefs.getString(KEY_DEFAULT_BG, "white");
         selectedStickerSize = prefs.getInt(KEY_DEFAULT_SIZE, 108);
@@ -2991,12 +3155,134 @@ public class MainActivity extends AppCompatActivity {
                 break;
             }
         }
+        if (textModelSpinner != null) {
+            for (int i = 0; i < TEXT_MODEL_IDS.length; i++) {
+                if (TEXT_MODEL_IDS[i].equals(savedTextModel)) {
+                    textModelSpinner.setSelection(i);
+                    break;
+                }
+            }
+        }
+        if (settingsSenderEmailInput != null) settingsSenderEmailInput.setText(savedSenderEmail);
         if (settingsDefaultEmailInput != null) settingsDefaultEmailInput.setText(savedEmail);
         if (emailInput != null) emailInput.setText(savedEmail);
         if (resendEmailInput != null) resendEmailInput.setText(savedEmail);
 
         selectedStickerCount = Math.max(1, Math.min(15, prefs.getInt(KEY_LAST_STICKER_COUNT, 3)));
         restoreLastPhrasesAndScenesIfPresent();
+    }
+
+    private String getSelectedTextModelId() {
+        int idx = textModelSpinner != null ? textModelSpinner.getSelectedItemPosition() : 0;
+        return (idx >= 0 && idx < TEXT_MODEL_IDS.length) ? TEXT_MODEL_IDS[idx] : TEXT_MODEL_IDS[0];
+    }
+
+    private String getCurrentYearMonthKey() {
+        return new SimpleDateFormat("yyyy-MM", Locale.US).format(new Date());
+    }
+
+    private void setupUsageBillingListener() {
+        OnDeviceStickerEngine.setUsageListener(new OnDeviceStickerEngine.UsageListener() {
+            @Override
+            public void onApiUsage(String model, int inputTokens, int outputTokens, int thinkingTokens, boolean isImageOutput, double costUsd) {
+                int totalTok = inputTokens + outputTokens + thinkingTokens;
+                synchronized (billingLock) {
+                    activeRunCostUsd += costUsd;
+                    activeRunTokens += totalTok;
+                    if (isImageOutput || activeRunModel.isEmpty()) {
+                        activeRunModel = model;
+                    }
+                }
+                String ym = getCurrentYearMonthKey();
+                SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                float prevMonthUsd = prefs.getFloat("usage_usd_" + ym, 0f);
+                int prevMonthTok = prefs.getInt("usage_tokens_" + ym, 0);
+                prefs.edit()
+                        .putFloat("usage_usd_" + ym, prevMonthUsd + (float) costUsd)
+                        .putInt("usage_tokens_" + ym, prevMonthTok + totalTok)
+                        .apply();
+
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        refreshBillingSummaryUi();
+                    }
+                });
+            }
+        });
+    }
+
+    private void resetActiveRunBilling() {
+        synchronized (billingLock) {
+            activeRunCostUsd = 0.0;
+            activeRunTokens = 0;
+            activeRunModel = "";
+        }
+    }
+
+    private void finalizeRunBilling() {
+        double runUsd;
+        int runTok;
+        String runModel;
+        synchronized (billingLock) {
+            runUsd = activeRunCostUsd;
+            runTok = activeRunTokens;
+            runModel = activeRunModel;
+        }
+        String ym = getCurrentYearMonthKey();
+        String nowStr = new SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(new Date());
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        int prevRuns = prefs.getInt("usage_runs_" + ym, 0);
+        prefs.edit()
+                .putFloat(KEY_LAST_RUN_USD, (float) runUsd)
+                .putInt(KEY_LAST_RUN_TOKENS, runTok)
+                .putString(KEY_LAST_RUN_MODEL, runModel)
+                .putString(KEY_LAST_RUN_TIME, nowStr)
+                .putInt("usage_runs_" + ym, prevRuns + 1)
+                .apply();
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                refreshBillingSummaryUi();
+            }
+        });
+    }
+
+    private void refreshBillingSummaryUi() {
+        if (billingSummaryTextView == null) return;
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String ym = getCurrentYearMonthKey();
+        float lastUsd = prefs.getFloat(KEY_LAST_RUN_USD, 0f);
+        int lastTok = prefs.getInt(KEY_LAST_RUN_TOKENS, 0);
+        String lastModel = prefs.getString(KEY_LAST_RUN_MODEL, "-");
+        String lastTime = prefs.getString(KEY_LAST_RUN_TIME, "아직 생성 기록 없음");
+
+        float monthUsd = prefs.getFloat("usage_usd_" + ym, 0f);
+        int monthTok = prefs.getInt("usage_tokens_" + ym, 0);
+        int monthRuns = prefs.getInt("usage_runs_" + ym, 0);
+
+        long lastKrw = Math.round(lastUsd * KRW_PER_USD);
+        long monthKrw = Math.round(monthUsd * KRW_PER_USD);
+
+        String txt = String.format(Locale.US,
+                "• 직전 1회 생성 요금 (%s)\n"
+                        + "  → 약 $%.4f (약 %,d원) · %,d 토큰 · %s\n\n"
+                        + "• 이번 달(%s) 누적 요금\n"
+                        + "  → 약 $%.4f (약 %,d원) · 총 %d회 생성 · %,d 토큰\n"
+                        + "  (환율 1 USD = %,d원, Gemini 공식 토큰 단가 기준 추정치)",
+                lastTime, lastUsd, lastKrw, lastTok, lastModel,
+                ym, monthUsd, monthKrw, monthRuns, monthTok, (int) KRW_PER_USD);
+        billingSummaryTextView.setText(txt);
+    }
+
+    private void launchDeviceEmailAccountPicker() {
+        try {
+            Intent intent = AccountManager.newChooseAccountIntent(
+                    null, null, new String[]{"com.google"}, null, null, null, null);
+            startActivityForResult(intent, REQ_PICK_ACCOUNT);
+        } catch (Exception e) {
+            Toast.makeText(this, "기기 계정 선택기를 열 수 없습니다. 직접 입력해 주세요.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private String getSelectedThemeLabel() {
@@ -3082,7 +3368,7 @@ public class MainActivity extends AppCompatActivity {
             public void run() {
                 try {
                     final List<String> generatedScenes = OnDeviceStickerEngine.generatePosePromptsFromPhrases(
-                            apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, targetPhrases);
+                            apiKey, themeLbl, moodLbl, selectedFishTarget, keepAll, targetPhrases, getSelectedTextModelId());
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -3303,6 +3589,10 @@ public class MainActivity extends AppCompatActivity {
         String key = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
         int idx = modelSpinner != null ? modelSpinner.getSelectedItemPosition() : 0;
         String modelId = (idx >= 0 && idx < MODEL_IDS.length) ? MODEL_IDS[idx] : MODEL_IDS[0];
+        String textModelId = getSelectedTextModelId();
+        String senderEmail = settingsSenderEmailInput != null
+                ? settingsSenderEmailInput.getText().toString().trim()
+                : "";
         String defEmail = settingsDefaultEmailInput != null
                 ? settingsDefaultEmailInput.getText().toString().trim()
                 : "jamesa75@gmail.com";
@@ -3311,7 +3601,9 @@ public class MainActivity extends AppCompatActivity {
         prefs.edit()
                 .putString(KEY_GEMINI_API_KEY, key)
                 .putString(KEY_PREFERRED_MODEL, modelId)
+                .putString(KEY_PREFERRED_TEXT_MODEL, textModelId)
                 .putFloat(KEY_FONT_SCALE, currentFontScale)
+                .putString(KEY_SENDER_EMAIL, senderEmail)
                 .putString(KEY_DEFAULT_EMAIL, defEmail)
                 .putString(KEY_DEFAULT_BG, selectedBgMode)
                 .putInt(KEY_DEFAULT_SIZE, selectedStickerSize)
@@ -3413,6 +3705,7 @@ public class MainActivity extends AppCompatActivity {
         final String langLabel = getSelectedLanguagePreset().label;
 
         bottomNextBtn.setEnabled(false);
+        resetActiveRunBilling();
         showProgressModal(
                 keepAllPeople ? "1/4단계: 단체 사진 정규화 중..." : "1/4단계: 주인공 인물 크롭 중...",
                 keepAllPeople
@@ -3449,6 +3742,7 @@ public class MainActivity extends AppCompatActivity {
                     lastLanguageLabel = langLabel;
                     lastUsedModel = sheetPair.model;
                     lastSliceResult = sr;
+                    finalizeRunBilling();
 
                     final String zipName = "kakao_stickers_" + stickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     try {
@@ -3536,7 +3830,14 @@ public class MainActivity extends AppCompatActivity {
         }
         boolean isTrans = "transparent".equalsIgnoreCase(sr.bgMode);
         resultMetaBadge.setText((isTrans ? "투명 PNG" : "흰색 배경") + " · " + sr.stickerSize + "px");
-        resultStatusBanner.setText("✅ 기기 내 Downloads/KakaoStickers/" + savedZipName + " 자동 저장 완료 (모델: " + sr.usedModel + ")");
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String ym = getCurrentYearMonthKey();
+        float lastUsd = prefs.getFloat(KEY_LAST_RUN_USD, 0f);
+        float monthUsd = prefs.getFloat("usage_usd_" + ym, 0f);
+        String costInfo = String.format(Locale.US,
+                "\n💰 이번 생성 요금: 약 $%.4f (약 %,d원) · 이번 달(%s) 누적: 약 $%.4f (약 %,d원)",
+                lastUsd, Math.round(lastUsd * KRW_PER_USD), ym, monthUsd, Math.round(monthUsd * KRW_PER_USD));
+        resultStatusBanner.setText("✅ Downloads/KakaoStickers/" + savedZipName + " 저장 완료 (모델: " + sr.usedModel + ")" + costInfo);
 
         if (isTrans) {
             sheetPreviewContainer.setBackground(createCheckerboardDrawable());
@@ -3953,6 +4254,15 @@ public class MainActivity extends AppCompatActivity {
             }
         } else if (requestCode == REQ_NATIVE_GALLERY && resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
             loadSelectedPhotoUri(data.getData());
+        } else if (requestCode == REQ_PICK_ACCOUNT && resultCode == Activity.RESULT_OK && data != null) {
+            String acctName = data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME);
+            if (acctName != null && !acctName.trim().isEmpty()) {
+                if (settingsSenderEmailInput != null) {
+                    settingsSenderEmailInput.setText(acctName.trim());
+                }
+                saveCurrentSettings();
+                Toast.makeText(this, "📤 발신 메일 계정 설정됨: " + acctName.trim(), Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -4067,15 +4377,21 @@ public class MainActivity extends AppCompatActivity {
             String bgLabel = "transparent".equalsIgnoreCase(sr.bgMode)
                     ? "투명 배경 (Transparent PNG)"
                     : "순수 흰색 배경 (#FFFFFF)";
+            String senderEmail = settingsSenderEmailInput != null
+                    ? settingsSenderEmailInput.getText().toString().trim()
+                    : "";
+            String senderLine = !senderEmail.isEmpty() ? ("• 발신 이메일: " + senderEmail + "\n") : "";
+            int stCount = sr.stickers.size();
             String subject = "[AI 이모티콘 스튜디오] " + lastMoodLabel + " · " + lastLanguageLabel
-                    + " 15종 스티커 세트 (" + sr.stickerSize + "x" + sr.stickerSize + ")";
+                    + " " + stCount + "종 스티커 세트 (" + sr.stickerSize + "x" + sr.stickerSize + ")";
             String body = "안녕하세요,\n\n"
-                    + "안드로이드 AI 이모티콘 스튜디오 앱에서 생성한 2D 카카오톡 스타일 이모티콘 15종 세트입니다.\n\n"
+                    + "안드로이드 AI 이모티콘 스튜디오 앱에서 생성한 카카오톡 스타일 이모티콘 " + stCount + "종 세트입니다.\n\n"
+                    + senderLine
                     + "• 분위기: " + lastMoodLabel + "\n"
                     + "• 언어: " + lastLanguageLabel + "\n"
                     + "• 배경 모드: " + bgLabel + "\n"
                     + "• 크기: " + sr.stickerSize + "x" + sr.stickerSize + " px\n"
-                    + "• 첨부 파일: 전체 3x5 시트 + 개별 PNG 15종 + 통합 ZIP 압축파일 (총 17개)\n";
+                    + "• 첨부 파일: 전체 시트 + 개별 PNG " + stCount + "종 + 통합 ZIP 압축파일 (총 " + (stCount + 2) + "개)\n";
 
             Intent sendIntent = new Intent(Intent.ACTION_SEND_MULTIPLE);
             sendIntent.setType("*/*");

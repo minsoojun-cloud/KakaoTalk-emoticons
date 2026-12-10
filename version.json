@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 13,
-  "latestVersionName": "4.6",
-  "releaseNotes": "• 앱 시작 시 새 버전 자동 확인 및 버전업/현재 버전 유지 선택 팝업 추가\n• 글자·모습 프롬프트 저장/불러오기(재사용) 및 AI 모습 자동 생성\n• 1~15개 제작 개수 선택(기본 3개) 및 한 명/전원 인물 선택 지원",
+  "latestVersionCode": 14,
+  "latestVersionName": "4.7",
+  "releaseNotes": "• 이미지용 LLM과 프롬프트·텍스트용 LLM 모델 분리 설정 지원\n• 생성 후 발생 요금 및 이번 달 누적 요금(USD/원) 설정 메뉴 실시간 확인\n• 메일 보내는(발신) 주소 별도 입력 및 안드로이드 기기 등록 계정 자동 선택 지원",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }
