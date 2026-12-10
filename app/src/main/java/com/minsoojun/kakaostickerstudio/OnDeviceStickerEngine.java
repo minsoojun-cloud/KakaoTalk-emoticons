@@ -52,10 +52,15 @@ public class OnDeviceStickerEngine {
     };
 
     public static final String[] TEXT_MODELS_PRIORITY = new String[]{
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-pro",
-            "gemini-2.0-flash"
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-pro-preview",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash"
     };
 
     public interface UsageListener {
@@ -205,20 +210,46 @@ public class OnDeviceStickerEngine {
                 JSONObject json = new JSONObject(body);
                 JSONArray models = json.optJSONArray("models");
                 List<String> foundImageModels = new ArrayList<>();
+                List<String> foundTextModels = new ArrayList<>();
                 if (models != null) {
                     for (int i = 0; i < models.length(); i++) {
                         JSONObject m = models.optJSONObject(i);
-                        if (m != null) {
-                            String name = m.optString("name", "").replace("models/", "");
-                            if (name.contains("nano-banana") || name.contains("image") || name.contains("gemini-2.0-flash-exp") || name.contains("gemini-3")) {
-                                foundImageModels.add(name);
+                        if (m == null) continue;
+                        String name = m.optString("name", "").replace("models/", "");
+                        JSONArray methods = m.optJSONArray("supportedGenerationMethods");
+                        boolean supportsGen = false;
+                        if (methods != null) {
+                            for (int k = 0; k < methods.length(); k++) {
+                                if ("generateContent".equals(methods.optString(k, ""))) {
+                                    supportsGen = true;
+                                    break;
+                                }
                             }
+                        }
+                        if (!supportsGen) continue;
+                        String low = name.toLowerCase();
+                        if (low.contains("nano-banana") || low.contains("image") || low.contains("gemini-2.0-flash-exp")) {
+                            foundImageModels.add(name);
+                        } else if (low.startsWith("gemini-")
+                                && !low.contains("embedding")
+                                && !low.contains("tts")
+                                && !low.contains("audio")
+                                && !low.contains("robotics")
+                                && !low.contains("computer-use")
+                                && !low.contains("1.0")
+                                && !low.contains("1.5")) {
+                            foundTextModels.add(name);
                         }
                     }
                 }
+                // Sort newest version strings first (e.g., gemini-4*, gemini-3.8*, gemini-3.7*, gemini-3.5*, gemini-3.1*, gemini-2.5*)
+                java.util.Collections.sort(foundImageModels, java.util.Collections.reverseOrder());
+                java.util.Collections.sort(foundTextModels, java.util.Collections.reverseOrder());
+
                 result.put("ok", true);
-                result.put("message", "✅ Gemini API 키 인증 성공! (사용 가능 이미지 모델 " + foundImageModels.size() + "개 확인)");
+                result.put("message", "✅ API 키 인증 완료! (이미지 모델 " + foundImageModels.size() + "개 · 최신 텍스트 모델 " + foundTextModels.size() + "개 불러옴)");
                 result.put("image_models", new JSONArray(foundImageModels));
+                result.put("text_models", new JSONArray(foundTextModels));
             } else {
                 String errDetail = extractErrorMessage(body);
                 result.put("ok", false);

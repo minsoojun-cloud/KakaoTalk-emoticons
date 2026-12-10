@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 14,
-  "latestVersionName": "4.7",
-  "releaseNotes": "• 이미지용 LLM과 프롬프트·텍스트용 LLM 모델 분리 설정 지원\n• 생성 후 발생 요금 및 이번 달 누적 요금(USD/원) 설정 메뉴 실시간 확인\n• 메일 보내는(발신) 주소 별도 입력 및 안드로이드 기기 등록 계정 자동 선택 지원",
+  "latestVersionCode": 15,
+  "latestVersionName": "4.8",
+  "releaseNotes": "• 프롬프트·텍스트용 LLM을 최신 Gemini 3.8/3.7/3.6/3.5/3.1 시리즈로 업그레이드\n• 사용자의 Gemini API 키로 실제 사용 가능한 최신 텍스트/이미지 모델 목록 자동 불러오기 지원\n• Google Play Store 등록용 공식 아셋(아이콘 512×512, 그래픽 1024×500, 스크린샷 4종) 추가",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }

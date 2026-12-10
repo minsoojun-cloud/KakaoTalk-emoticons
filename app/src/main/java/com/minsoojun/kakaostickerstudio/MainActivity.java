@@ -326,18 +326,35 @@ public class MainActivity extends AppCompatActivity {
     };
 
     private static final String[] TEXT_MODEL_IDS = new String[]{
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-pro",
-            "gemini-2.0-flash"
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-pro-preview",
+            "gemini-3.1-flash-lite",
+            "gemini-3-flash-preview",
+            "gemini-2.5-flash"
     };
 
     private static final String[] TEXT_MODEL_LABELS = new String[]{
-            "⚡ gemini-2.5-flash (빠른 속도 · 기본 추천)",
-            "💨 gemini-2.5-flash-lite (초저비용 고속)",
-            "🧠 gemini-2.5-pro (고품질 창의적 프롬프트)",
-            "🚀 gemini-2.0-flash (안정형 텍스트)"
+            "⚡ gemini-3.8-flash (최신 플래그십 Flash · 추천)",
+            "✨ gemini-3.7-flash (고정밀 Flash)",
+            "🚀 gemini-3.6-flash (안정형 Flash)",
+            "⚡ gemini-3.5-flash (고속 Flash)",
+            "💨 gemini-3.5-flash-lite (초저비용 고속)",
+            "🧠 gemini-3.1-pro-preview (고품질 창의적 추론)",
+            "💨 gemini-3.1-flash-lite (경량 고속)",
+            "🧪 gemini-3-flash-preview (Gemini 3 프리뷰)",
+            "🔄 gemini-2.5-flash (호환용)"
     };
+
+    private final List<String> activeImageModelIds = new ArrayList<>(Arrays.asList(MODEL_IDS));
+    private final List<String> activeImageModelLabels = new ArrayList<>(Arrays.asList(MODEL_LABELS));
+    private final List<String> activeTextModelIds = new ArrayList<>(Arrays.asList(TEXT_MODEL_IDS));
+    private final List<String> activeTextModelLabels = new ArrayList<>(Arrays.asList(TEXT_MODEL_LABELS));
+    private ArrayAdapter<String> imageSpinnerAdapter;
+    private ArrayAdapter<String> textSpinnerAdapter;
 
     private static final float[] FONT_SCALES = new float[]{0.85f, 1.0f, 1.15f, 1.30f};
     private static final String[] FONT_SCALE_LABELS = new String[]{"작게 (85%)", "보통 (100%)", "크게 (115%)", "아주 크게 (130%)"};
@@ -474,6 +491,7 @@ public class MainActivity extends AppCompatActivity {
         switchToTab(TAB_PHOTO);
         requestInitialPermissionsIfNeeded();
         checkForAppUpdate(false);
+        refreshLiveModelsSilentlyIfKeySaved();
     }
 
     @Override
@@ -595,7 +613,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.7 (LLM 분리 · 요금 확인 · 발신 이메일)");
+        subTv.setText("단계별 탭 마법사 · v4.8 (최신 Gemini 3.x · 실시간 모델 조회)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -829,9 +847,9 @@ public class MainActivity extends AppCompatActivity {
         apiCard.addView(modelLbl, mlLp);
 
         modelSpinner = new Spinner(this);
-        ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, MODEL_LABELS);
-        modelSpinner.setAdapter(spinnerAdapter);
+        imageSpinnerAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, activeImageModelLabels);
+        modelSpinner.setAdapter(imageSpinnerAdapter);
         modelSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams spinLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -839,7 +857,7 @@ public class MainActivity extends AppCompatActivity {
         apiCard.addView(modelSpinner, spinLp);
 
         TextView textModelLbl = new TextView(this);
-        textModelLbl.setText("📝 프롬프트 · 텍스트용 LLM 모델 선택");
+        textModelLbl.setText("📝 프롬프트 · 텍스트용 LLM 모델 선택 (API 키 연결 시 최신 목록 자동 갱신)");
         setScaledSp(textModelLbl, 12f);
         textModelLbl.setTypeface(Typeface.DEFAULT_BOLD);
         textModelLbl.setTextColor(COLOR_TEXT_MAIN);
@@ -849,8 +867,8 @@ public class MainActivity extends AppCompatActivity {
         apiCard.addView(textModelLbl, tmlLp);
 
         textModelSpinner = new Spinner(this);
-        ArrayAdapter<String> textSpinnerAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, TEXT_MODEL_LABELS);
+        textSpinnerAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, activeTextModelLabels);
         textModelSpinner.setAdapter(textSpinnerAdapter);
         textModelSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
         LinearLayout.LayoutParams tSpinLp = new LinearLayout.LayoutParams(
@@ -884,11 +902,11 @@ public class MainActivity extends AppCompatActivity {
         keyBtnRow.addView(saveKeyBtn, saveBtnLp);
 
         Button verifyKeyBtn = new Button(this);
-        verifyKeyBtn.setText("🔍 API 키 연결 테스트");
+        verifyKeyBtn.setText("🔍 키 테스트 & 최신 모델 불러오기");
         verifyKeyBtn.setAllCaps(false);
         verifyKeyBtn.setTextColor(COLOR_TEXT_MAIN);
         verifyKeyBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        setScaledSp(verifyKeyBtn, 13f);
+        setScaledSp(verifyKeyBtn, 12.5f);
         verifyKeyBtn.setBackground(roundedBox(Color.WHITE, COLOR_KAKAO_BROWN, 1, 10));
         verifyKeyBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -900,7 +918,7 @@ public class MainActivity extends AppCompatActivity {
                 }
                 saveCurrentSettings();
                 updateApiMissingBanner();
-                showApiKeyStatus(true, "⏳ Gemini API 서버와 키 유효성을 직접 확인 중입니다...");
+                showApiKeyStatus(true, "⏳ API 키로 사용 가능한 최신 이미지·텍스트 LLM 목록을 불러오는 중...");
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
@@ -908,6 +926,11 @@ public class MainActivity extends AppCompatActivity {
                         runOnUiThread(new Runnable() {
                             @Override
                             public void run() {
+                                if (res.optBoolean("ok", false)) {
+                                    updateModelSpinnersFromApi(
+                                            res.optJSONArray("image_models"),
+                                            res.optJSONArray("text_models"));
+                                }
                                 showApiKeyStatus(res.optBoolean("ok", false), res.optString("message", ""));
                             }
                         });
@@ -3172,9 +3195,79 @@ public class MainActivity extends AppCompatActivity {
         restoreLastPhrasesAndScenesIfPresent();
     }
 
+    private String getSelectedImageModelId() {
+        int idx = modelSpinner != null ? modelSpinner.getSelectedItemPosition() : 0;
+        return (idx >= 0 && idx < activeImageModelIds.size()) ? activeImageModelIds.get(idx) : MODEL_IDS[0];
+    }
+
     private String getSelectedTextModelId() {
         int idx = textModelSpinner != null ? textModelSpinner.getSelectedItemPosition() : 0;
-        return (idx >= 0 && idx < TEXT_MODEL_IDS.length) ? TEXT_MODEL_IDS[idx] : TEXT_MODEL_IDS[0];
+        return (idx >= 0 && idx < activeTextModelIds.size()) ? activeTextModelIds.get(idx) : TEXT_MODEL_IDS[0];
+    }
+
+    private void updateModelSpinnersFromApi(JSONArray liveImageModels, JSONArray liveTextModels) {
+        String prevImg = getSelectedImageModelId();
+        String prevTxt = getSelectedTextModelId();
+
+        if (liveImageModels != null && liveImageModels.length() > 0) {
+            activeImageModelIds.clear();
+            activeImageModelLabels.clear();
+            for (int i = 0; i < liveImageModels.length(); i++) {
+                String id = liveImageModels.optString(i, "").trim();
+                if (!id.isEmpty() && !activeImageModelIds.contains(id)) {
+                    activeImageModelIds.add(id);
+                    activeImageModelLabels.add((id.contains("nano-banana") ? "🍌 " : "🎨 ") + id + " (API 확인됨)");
+                }
+            }
+            for (int i = 0; i < MODEL_IDS.length; i++) {
+                if (!activeImageModelIds.contains(MODEL_IDS[i])) {
+                    activeImageModelIds.add(MODEL_IDS[i]);
+                    activeImageModelLabels.add(MODEL_LABELS[i]);
+                }
+            }
+            if (imageSpinnerAdapter != null) imageSpinnerAdapter.notifyDataSetChanged();
+            int selIdx = activeImageModelIds.indexOf(prevImg);
+            if (modelSpinner != null) modelSpinner.setSelection(selIdx >= 0 ? selIdx : 0);
+        }
+
+        if (liveTextModels != null && liveTextModels.length() > 0) {
+            activeTextModelIds.clear();
+            activeTextModelLabels.clear();
+            for (int i = 0; i < liveTextModels.length(); i++) {
+                String id = liveTextModels.optString(i, "").trim();
+                if (!id.isEmpty() && !activeTextModelIds.contains(id)) {
+                    activeTextModelIds.add(id);
+                    String icon = id.contains("pro") ? "🧠 " : (id.contains("lite") ? "💨 " : "⚡ ");
+                    activeTextModelLabels.add(icon + id + " (API 최신)");
+                }
+            }
+            if (textSpinnerAdapter != null) textSpinnerAdapter.notifyDataSetChanged();
+            int selIdx = activeTextModelIds.indexOf(prevTxt);
+            if (textModelSpinner != null) textModelSpinner.setSelection(selIdx >= 0 ? selIdx : 0);
+        }
+    }
+
+    private void refreshLiveModelsSilentlyIfKeySaved() {
+        final String key = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
+        if (key.isEmpty()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final JSONObject res = OnDeviceStickerEngine.verifyApiKey(key);
+                if (res.optBoolean("ok", false)) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isFinishing() && !isDestroyed()) {
+                                updateModelSpinnersFromApi(
+                                        res.optJSONArray("image_models"),
+                                        res.optJSONArray("text_models"));
+                            }
+                        }
+                    });
+                }
+            }
+        }).start();
     }
 
     private String getCurrentYearMonthKey() {
@@ -3587,8 +3680,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void saveCurrentSettings() {
         String key = apiKeyInput != null ? apiKeyInput.getText().toString().trim() : "";
-        int idx = modelSpinner != null ? modelSpinner.getSelectedItemPosition() : 0;
-        String modelId = (idx >= 0 && idx < MODEL_IDS.length) ? MODEL_IDS[idx] : MODEL_IDS[0];
+        String modelId = getSelectedImageModelId();
         String textModelId = getSelectedTextModelId();
         String senderEmail = settingsSenderEmailInput != null
                 ? settingsSenderEmailInput.getText().toString().trim()
@@ -3687,8 +3779,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         saveCurrentSettings();
-        final int modelIdx = modelSpinner.getSelectedItemPosition();
-        final String preferredModel = (modelIdx >= 0 && modelIdx < MODEL_IDS.length) ? MODEL_IDS[modelIdx] : MODEL_IDS[0];
+        final String preferredModel = getSelectedImageModelId();
         final int stickerCount = Math.max(1, Math.min(15, selectedStickerCount));
         final int[] gridDims = OnDeviceStickerEngine.getGridDimensions(stickerCount);
         final String aspectRatio = OnDeviceStickerEngine.getAspectRatioForCount(stickerCount);
