@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -53,11 +54,15 @@ import androidx.appcompat.app.AppCompatActivity;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -88,6 +93,9 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_LAST_SCENES_JSON = "last_scenes_json";
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
+
+    private static final String VERSION_CHECK_URL =
+            "https://raw.githubusercontent.com/minsoojun-cloud/KakaoTalk-emoticons/main/version.json";
 
     private static final int TAG_BASE_SP = 0x7F0A0001;
 
@@ -427,6 +435,7 @@ public class MainActivity extends AppCompatActivity {
         updateApiMissingBanner();
         switchToTab(TAB_PHOTO);
         requestInitialPermissionsIfNeeded();
+        checkForAppUpdate(false);
     }
 
     @Override
@@ -548,7 +557,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.5 (저장 재사용 · AI 모습 자동생성)");
+        subTv.setText("단계별 탭 마법사 · v4.6 (자동 버전 확인 · AI 모습 자동생성)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -944,8 +953,195 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(emailSettingsCard, cardMarginParams());
 
+        // Settings Card 4: App Version & Manual Update Check
+        LinearLayout verCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        verCard.addView(createSectionHeader("🔄", "앱 버전 및 새 버전 확인", "v" + getInstalledVersionName()));
+
+        TextView verInfoTv = new TextView(this);
+        verInfoTv.setText("현재 설치된 버전: v" + getInstalledVersionName() + " (코드 " + getInstalledVersionCode() + ")\n앱 시작 시 새 버전을 자동으로 확인하며, 업데이트 여부(버전업 / 현재 버전 유지)를 선택할 수 있습니다.");
+        setScaledSp(verInfoTv, 11.5f);
+        verInfoTv.setTextColor(COLOR_TEXT_SUB);
+        verCard.addView(verInfoTv);
+
+        Button checkUpdateBtn = new Button(this);
+        checkUpdateBtn.setText("🔄 지금 새 버전 확인하기");
+        checkUpdateBtn.setAllCaps(false);
+        setScaledSp(checkUpdateBtn, 13f);
+        checkUpdateBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        checkUpdateBtn.setTextColor(Color.WHITE);
+        checkUpdateBtn.setBackground(roundedBox(Color.parseColor("#2563EB"), 0, 0, 10));
+        checkUpdateBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Toast.makeText(MainActivity.this, "⏳ 최신 버전을 확인 중입니다...", Toast.LENGTH_SHORT).show();
+                checkForAppUpdate(true);
+            }
+        });
+        LinearLayout.LayoutParams cubLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        cubLp.topMargin = dp(8);
+        verCard.addView(checkUpdateBtn, cubLp);
+
+        list.addView(verCard, cardMarginParams());
+
         sv.addView(list);
         return sv;
+    }
+
+    private long getInstalledVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                return pi.getLongVersionCode();
+            }
+            return pi.versionCode;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    private String getInstalledVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName != null ? pi.versionName : "4.6";
+        } catch (Exception e) {
+            return "4.6";
+        }
+    }
+
+    private void checkForAppUpdate(final boolean showUpToDateToast) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                HttpURLConnection conn = null;
+                try {
+                    URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
+                    conn = (HttpURLConnection) url.openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
+
+                    int code = conn.getResponseCode();
+                    if (code >= 200 && code < 300) {
+                        BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+                        StringBuilder sb = new StringBuilder();
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            sb.append(line).append('\n');
+                        }
+                        br.close();
+
+                        JSONObject json = new JSONObject(sb.toString());
+                        final long latestCode = json.optLong("latestVersionCode", 0);
+                        final String latestName = json.optString("latestVersionName", "");
+                        final String releaseNotes = json.optString("releaseNotes", "");
+                        final String playStoreUrl = json.optString(
+                                "playStoreUrl",
+                                "https://play.google.com/store/apps/details?id=" + getPackageName());
+                        final String downloadUrl = json.optString("downloadUrl", playStoreUrl);
+
+                        final long currentCode = getInstalledVersionCode();
+                        final String currentName = getInstalledVersionName();
+
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (isFinishing() || isDestroyed()) return;
+                                if (latestCode > currentCode) {
+                                    showUpdateAvailableDialog(currentName, currentCode, latestName, latestCode,
+                                            releaseNotes, playStoreUrl, downloadUrl);
+                                } else if (showUpToDateToast) {
+                                    Toast.makeText(MainActivity.this,
+                                            "✅ 현재 최신 버전(v" + currentName + ")을 사용 중입니다.",
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            }
+                        });
+                    } else if (showUpToDateToast) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "버전 정보를 불러올 수 없습니다.", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                } catch (Exception ignored) {
+                    if (showUpToDateToast) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "네트워크 연결을 확인해 주세요.", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
+        }).start();
+    }
+
+    private void showUpdateAvailableDialog(
+            String currentName,
+            long currentCode,
+            String latestName,
+            long latestCode,
+            String releaseNotes,
+            final String playStoreUrl,
+            final String downloadUrl) {
+        StringBuilder msg = new StringBuilder();
+        msg.append("새로운 버전이 출시되었습니다!\n\n")
+                .append("• 현재 버전: v").append(currentName).append(" (코드 ").append(currentCode).append(")\n")
+                .append("• 최신 버전: v").append(latestName).append(" (코드 ").append(latestCode).append(")\n");
+        if (releaseNotes != null && !releaseNotes.trim().isEmpty()) {
+            msg.append("\n[주요 변경 사항]\n").append(releaseNotes.trim());
+        }
+        msg.append("\n\n지금 버전업을 진행하시겠습니까, 아니면 현재 버전을 유지하시겠습니까?");
+
+        new AlertDialog.Builder(this)
+                .setTitle("🆕 새 버전 업데이트 안내 (v" + latestName + ")")
+                .setMessage(msg.toString())
+                .setCancelable(true)
+                .setPositiveButton("⬆️ 버전업 하기", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        openUpdateDestination(playStoreUrl, downloadUrl);
+                    }
+                })
+                .setNeutralButton("📦 드라이브에서 받기", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)));
+                        } catch (Exception e) {
+                            Toast.makeText(MainActivity.this, "다운로드 페이지를 열 수 없습니다.", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("현재 버전 유지", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Toast.makeText(MainActivity.this, "현재 버전(v" + currentName + ")을 유지합니다.", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
+    private void openUpdateDestination(String playStoreUrl, String downloadUrl) {
+        try {
+            // Try opening directly in Google Play Store app first
+            Intent marketIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + getPackageName()));
+            marketIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(marketIntent);
+        } catch (Exception e1) {
+            try {
+                // Fallback to Play Store web URL or direct Drive download folder
+                String target = (playStoreUrl != null && !playStoreUrl.isEmpty()) ? playStoreUrl : downloadUrl;
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(target)));
+            } catch (Exception e2) {
+                Toast.makeText(this, "업데이트 링크를 열 수 없습니다: " + e2.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 
     // ==================== TAB 0: 1. 사진 찍기 / 업로드 ====================
