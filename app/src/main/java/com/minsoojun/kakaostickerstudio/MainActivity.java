@@ -52,6 +52,21 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.ConsumeParams;
+import com.android.billingclient.api.ConsumeResponseListener;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.ProductDetailsResponseListener;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesResponseListener;
+import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryPurchasesParams;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -100,6 +115,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
     private static final String KEY_LAST_RUN_USD = "last_run_cost_usd";
+    private static final String KEY_COFFEE_SUPPORT_COUNT = "coffee_support_count";
+    private static final String COFFEE_PRODUCT_ID = "support_coffee_2200";
     private static final String KEY_LAST_RUN_TOKENS = "last_run_tokens";
     private static final String KEY_LAST_RUN_MODEL = "last_run_model";
     private static final String KEY_LAST_RUN_TIME = "last_run_time";
@@ -488,6 +505,13 @@ public class MainActivity extends AppCompatActivity {
 
     // Live run billing accumulator
     private final Object billingLock = new Object();
+    // Google Play In-App Voluntary Coffee Support
+    private BillingClient playBillingClient;
+    private ProductDetails coffeeProductDetails;
+    private String coffeeFormattedPrice = "₩2,200";
+    private Button settingsCoffeeBtn;
+    private TextView settingsCoffeeStatusTv;
+    private Button resultCoffeeBtn;
     private double activeRunCostUsd = 0.0;
     private int activeRunTokens = 0;
     private String activeRunModel = "";
@@ -568,6 +592,18 @@ public class MainActivity extends AppCompatActivity {
         requestInitialPermissionsIfNeeded();
         checkForAppUpdate(false);
         refreshLiveModelsSilentlyIfKeySaved();
+        initCoffeeBilling();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (playBillingClient != null) {
+            try {
+                playBillingClient.endConnection();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @Override
@@ -689,7 +725,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v5.0 (온디바이스 ML Kit 무료 배경 제거)");
+        subTv.setText("단계별 탭 마법사 · v5.1 (ML Kit 무료 배경 제거)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1245,8 +1281,289 @@ public class MainActivity extends AppCompatActivity {
 
         list.addView(verCard, cardMarginParams());
 
+        // Settings Card 5: Voluntary Coffee Support (개발자에게 커피 사주기 2,200원)
+        LinearLayout coffeeCard = createSectionCard("#FFFBEB", "#F59E0B");
+        coffeeCard.addView(createSectionHeader("☕", "개발자에게 커피 사주기", "자발적 후원"));
+
+        TextView coffeeDescTv = new TextView(this);
+        coffeeDescTv.setText("이 앱은 광고나 유료 구독 없이 무료로 제공됩니다.\n앱이 유용하셨다면 따뜻한 커피 한 잔으로 개발자를 응원해 주세요!");
+        setScaledSp(coffeeDescTv, 11.5f);
+        coffeeDescTv.setTextColor(Color.parseColor("#78350F"));
+        coffeeCard.addView(coffeeDescTv);
+
+        settingsCoffeeStatusTv = new TextView(this);
+        setScaledSp(settingsCoffeeStatusTv, 11.5f);
+        settingsCoffeeStatusTv.setTypeface(Typeface.DEFAULT_BOLD);
+        settingsCoffeeStatusTv.setTextColor(Color.parseColor("#B45309"));
+        LinearLayout.LayoutParams cstLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cstLp.topMargin = dp(6);
+        coffeeCard.addView(settingsCoffeeStatusTv, cstLp);
+
+        settingsCoffeeBtn = new Button(this);
+        settingsCoffeeBtn.setText("☕ 개발자에게 커피 사주기 (" + coffeeFormattedPrice + ")");
+        settingsCoffeeBtn.setAllCaps(false);
+        setScaledSp(settingsCoffeeBtn, 13f);
+        settingsCoffeeBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        settingsCoffeeBtn.setTextColor(COLOR_KAKAO_BROWN);
+        settingsCoffeeBtn.setBackground(roundedBox(COLOR_KAKAO_YELLOW, Color.parseColor("#F59E0B"), 1, 10));
+        settingsCoffeeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                launchCoffeeSupportPurchase();
+            }
+        });
+        LinearLayout.LayoutParams scbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        scbLp.topMargin = dp(10);
+        coffeeCard.addView(settingsCoffeeBtn, scbLp);
+
+        list.addView(coffeeCard, cardMarginParams());
+        refreshCoffeeSupportUi();
+
         sv.addView(list);
         return sv;
+    }
+
+    // ==================== GOOGLE PLAY BILLING: VOLUNTARY COFFEE SUPPORT ====================
+    private void initCoffeeBilling() {
+        try {
+            PurchasesUpdatedListener listener = new PurchasesUpdatedListener() {
+                @Override
+                public void onPurchasesUpdated(BillingResult billingResult, List<Purchase> purchases) {
+                    int code = billingResult.getResponseCode();
+                    if (code == BillingClient.BillingResponseCode.OK && purchases != null) {
+                        for (Purchase purchase : purchases) {
+                            handleCoffeePurchase(purchase);
+                        }
+                    } else if (code == BillingClient.BillingResponseCode.USER_CANCELED) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this, "후원이 취소되었습니다. 마음만으로도 감사합니다!", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    } else {
+                        final String msg = billingResult.getDebugMessage();
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                Toast.makeText(MainActivity.this,
+                                        "결제를 완료하지 못했습니다" + (msg != null && !msg.isEmpty() ? " (" + msg + ")" : ""),
+                                        Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                }
+            };
+
+            PendingPurchasesParams pendingParams = PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts()
+                    .build();
+
+            playBillingClient = BillingClient.newBuilder(this)
+                    .setListener(listener)
+                    .enablePendingPurchases(pendingParams)
+                    .build();
+
+            connectAndQueryCoffeeProduct(false);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void connectAndQueryCoffeeProduct(final boolean launchAfterReady) {
+        if (playBillingClient == null) return;
+        if (playBillingClient.isReady()) {
+            queryCoffeeProductDetails(launchAfterReady);
+            return;
+        }
+        try {
+            playBillingClient.startConnection(new BillingClientStateListener() {
+                @Override
+                public void onBillingSetupFinished(BillingResult billingResult) {
+                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                        queryPendingCoffeePurchases();
+                        queryCoffeeProductDetails(launchAfterReady);
+                    } else if (launchAfterReady) {
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                showCoffeeUnavailableDialog();
+                            }
+                        });
+                    }
+                }
+
+                @Override
+                public void onBillingServiceDisconnected() {
+                    // Will reconnect automatically on next tap
+                }
+            });
+        } catch (Throwable ignored) {
+            if (launchAfterReady) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        showCoffeeUnavailableDialog();
+                    }
+                });
+            }
+        }
+    }
+
+    private void queryPendingCoffeePurchases() {
+        if (playBillingClient == null || !playBillingClient.isReady()) return;
+        QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.INAPP)
+                .build();
+        playBillingClient.queryPurchasesAsync(params, new PurchasesResponseListener() {
+            @Override
+            public void onQueryPurchasesResponse(BillingResult billingResult, List<Purchase> purchases) {
+                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+                    for (Purchase p : purchases) {
+                        if (p.getProducts().contains(COFFEE_PRODUCT_ID)) {
+                            handleCoffeePurchase(p);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    private void queryCoffeeProductDetails(final boolean launchAfterQuery) {
+        if (playBillingClient == null || !playBillingClient.isReady()) return;
+        List<QueryProductDetailsParams.Product> productList = new ArrayList<>();
+        productList.add(QueryProductDetailsParams.Product.newBuilder()
+                .setProductId(COFFEE_PRODUCT_ID)
+                .setProductType(BillingClient.ProductType.INAPP)
+                .build());
+
+        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+                .setProductList(productList)
+                .build();
+
+        playBillingClient.queryProductDetailsAsync(params, new ProductDetailsResponseListener() {
+            @Override
+            public void onProductDetailsResponse(BillingResult billingResult, List<ProductDetails> productDetailsList) {
+                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK
+                        && productDetailsList != null && !productDetailsList.isEmpty()) {
+                    coffeeProductDetails = productDetailsList.get(0);
+                    ProductDetails.OneTimePurchaseOfferDetails offer = coffeeProductDetails.getOneTimePurchaseOfferDetails();
+                    if (offer != null && offer.getFormattedPrice() != null && !offer.getFormattedPrice().isEmpty()) {
+                        coffeeFormattedPrice = offer.getFormattedPrice();
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            refreshCoffeeSupportUi();
+                            if (launchAfterQuery) {
+                                startCoffeeBillingFlow();
+                            }
+                        }
+                    });
+                } else if (launchAfterQuery) {
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            showCoffeeUnavailableDialog();
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    private void launchCoffeeSupportPurchase() {
+        if (coffeeProductDetails != null && playBillingClient != null && playBillingClient.isReady()) {
+            startCoffeeBillingFlow();
+        } else {
+            Toast.makeText(this, "☕ Google Play 결제 정보를 불러오는 중...", Toast.LENGTH_SHORT).show();
+            connectAndQueryCoffeeProduct(true);
+        }
+    }
+
+    private void startCoffeeBillingFlow() {
+        if (coffeeProductDetails == null || playBillingClient == null || !playBillingClient.isReady()) {
+            showCoffeeUnavailableDialog();
+            return;
+        }
+        List<BillingFlowParams.ProductDetailsParams> paramsList = new ArrayList<>();
+        paramsList.add(BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(coffeeProductDetails)
+                .build());
+        BillingFlowParams flowParams = BillingFlowParams.newBuilder()
+                .setProductDetailsParamsList(paramsList)
+                .build();
+        playBillingClient.launchBillingFlow(this, flowParams);
+    }
+
+    private void handleCoffeePurchase(final Purchase purchase) {
+        if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+            ConsumeParams consumeParams = ConsumeParams.newBuilder()
+                    .setPurchaseToken(purchase.getPurchaseToken())
+                    .build();
+            playBillingClient.consumeAsync(consumeParams, new ConsumeResponseListener() {
+                @Override
+                public void onConsumeResponse(BillingResult billingResult, String purchaseToken) {
+                    if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                        int count = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                                .getInt(KEY_COFFEE_SUPPORT_COUNT, 0) + 1;
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                                .putInt(KEY_COFFEE_SUPPORT_COUNT, count)
+                                .apply();
+                        final int finalCount = count;
+                        runOnUiThread(new Runnable() {
+                            @Override
+                            public void run() {
+                                refreshCoffeeSupportUi();
+                                new AlertDialog.Builder(MainActivity.this)
+                                        .setTitle("☕ 따뜻한 커피 감사합니다!")
+                                        .setMessage("소중한 후원에 진심으로 감사드립니다 (누적 " + finalCount + "잔).\n보내주신 응원으로 더 좋은 테마와 기능을 계속 만들어가겠습니다!")
+                                        .setPositiveButton("확인", null)
+                                        .show();
+                            }
+                        });
+                    }
+                }
+            });
+        } else if (purchase.getPurchaseState() == Purchase.PurchaseState.PENDING) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Toast.makeText(MainActivity.this, "결제가 대기 중입니다. 승인 완료 후 자동으로 반영됩니다.", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+    }
+
+    private void refreshCoffeeSupportUi() {
+        int count = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getInt(KEY_COFFEE_SUPPORT_COUNT, 0);
+        if (settingsCoffeeBtn != null) {
+            settingsCoffeeBtn.setText("☕ 개발자에게 커피 사주기 (" + coffeeFormattedPrice + ")");
+        }
+        if (settingsCoffeeStatusTv != null) {
+            if (count > 0) {
+                settingsCoffeeStatusTv.setVisibility(View.VISIBLE);
+                settingsCoffeeStatusTv.setText("💛 지금까지 커피 " + count + "잔을 선물해 주셨어요! 감사합니다.");
+            } else {
+                settingsCoffeeStatusTv.setVisibility(View.GONE);
+            }
+        }
+        if (resultCoffeeBtn != null) {
+            if (count > 0) {
+                resultCoffeeBtn.setText("☕ 개발자에게 커피 한 잔 더 사주기 (" + coffeeFormattedPrice + " · 누적 " + count + "잔 💛)");
+            } else {
+                resultCoffeeBtn.setText("☕ 결과물이 마음에 드셨나요? 개발자에게 커피 사주기 (" + coffeeFormattedPrice + ")");
+            }
+        }
+    }
+
+    private void showCoffeeUnavailableDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("☕ 개발자에게 커피 사주기")
+                .setMessage("Google Play 스토어에서 설치된 정식 버전 및 인앱 상품(" + COFFEE_PRODUCT_ID + ", ₩2,200) 활성화 후 결제가 가능합니다.\n\n앱을 아껴주시고 응원해 주셔서 감사합니다!")
+                .setPositiveButton("확인", null)
+                .show();
     }
 
     private long getInstalledVersionCode() {
@@ -2506,6 +2823,26 @@ public class MainActivity extends AppCompatActivity {
         });
         resendRow.addView(resendBtn, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         resultContentCard.addView(resendRow, rrLp);
+
+        // Subtle, zero-stress voluntary coffee support button at the bottom of Result screen
+        resultCoffeeBtn = new Button(this);
+        resultCoffeeBtn.setText("☕ 결과물이 마음에 드셨나요? 개발자에게 커피 사주기 (" + coffeeFormattedPrice + ")");
+        resultCoffeeBtn.setAllCaps(false);
+        setScaledSp(resultCoffeeBtn, 11.5f);
+        resultCoffeeBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        resultCoffeeBtn.setTextColor(Color.parseColor("#92400E"));
+        resultCoffeeBtn.setBackground(roundedBox(Color.parseColor("#FFFBEB"), Color.parseColor("#FDE68A"), 1, 10));
+        resultCoffeeBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                launchCoffeeSupportPurchase();
+            }
+        });
+        LinearLayout.LayoutParams rcbLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        rcbLp.topMargin = dp(12);
+        resultContentCard.addView(resultCoffeeBtn, rcbLp);
+        refreshCoffeeSupportUi();
 
         list.addView(resultContentCard, cardMarginParams());
         sv.addView(list);
