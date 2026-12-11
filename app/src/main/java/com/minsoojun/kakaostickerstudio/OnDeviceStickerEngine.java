@@ -37,7 +37,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * 100% On-Device KakaoTalk 2D SD Emoticon Generation, Slicing, and Alpha Matting Engine.
+ * 100% On-Device 2D SD Emoticon Generation, Slicing, and Alpha Matting Engine.
  * Runs entirely inside the Android app without any Cloud Run dependency.
  * Communicates directly with Google Gemini API (generativelanguage.googleapis.com) using the user's API Key.
  */
@@ -279,7 +279,7 @@ public class OnDeviceStickerEngine {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             throw new IllegalArgumentException("API Key required for AI translation");
         }
-        String prompt = "You are an expert KakaoTalk / LINE messenger sticker copywriter.\n"
+        String prompt = "You are an expert messenger sticker copywriter.\n"
                 + "Translate the following 15 short messenger sticker phrases into natural, punchy, short "
                 + targetLangLabel
                 + " (each phrase MUST be very short, 1 to 4 words max, suitable for bold sticker text above a character).\n"
@@ -370,7 +370,7 @@ public class OnDeviceStickerEngine {
                 ? "\n- 낚시 대상 어종 참고: " + fishTarget + " (낚시하는 모습 및 대물 인증샷 사진 포즈 적극 활용)"
                 : "";
 
-        String prompt = "당신은 카카오톡 이모티콘 아트 디렉터입니다.\n"
+        String prompt = "당신은 메신저 이모티콘 아트 디렉터입니다.\n"
                 + "사용자가 입력한 아래 " + count + "개의 이모티콘 출력 글자 각각에 대해, "
                 + "선택된 테마와 화풍에 딱 맞는 생생한 캐릭터 표정·포즈·손동작·소품·이펙트 묘사 프롬프트를 한국어로 작성해 주세요.\n\n"
                 + "[조건]\n"

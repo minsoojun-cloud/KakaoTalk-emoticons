@@ -10,8 +10,8 @@ android {
         applicationId = "com.minsoojun.kakaostickerstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 19
-        versionName = "5.2"
+        versionCode = 20
+        versionName = "6.0"
     }
 
     signingConfigs {
