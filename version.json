@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 21,
-  "latestVersionName": "6.1",
-  "releaseNotes": "• 🔒 Google Play 사진 및 동영상 권한 정책 완전 준수 (불필요한 READ_MEDIA_IMAGES 권한 제거 및 Android 공식 사진 선택 도구 적용)\n• 🌐 한국어 / 日本語 / English 다국어 지원 및 API Key 쉬운 발급 가이드 제공",
+  "latestVersionCode": 22,
+  "latestVersionName": "6.2",
+  "releaseNotes": "• 🌐 앱 전체 화면 100% 다국어 완전 지원 (한국어 / 日本語 / English 자동 전환)\n• 🪄 AI 자유 분위기 요청 기능 추가 (원하는 분위기를 입력하면 문구 + 포즈 프롬프트를 한 번에 자동 작성)",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }

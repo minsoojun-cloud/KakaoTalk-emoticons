@@ -437,6 +437,117 @@ public class OnDeviceStickerEngine {
         throw new RuntimeException("포즈 프롬프트 자동 생성 응답을 파싱할 수 없습니다.");
     }
 
+    public static class VibePackResult {
+        public final String styleNote;
+        public final List<String> phrases;
+        public final List<String> poses;
+
+        public VibePackResult(String styleNote, List<String> phrases, List<String> poses) {
+            this.styleNote = styleNote;
+            this.phrases = phrases;
+            this.poses = poses;
+        }
+    }
+
+    /**
+     * Generates BOTH matching sticker captions (phrases) AND visual pose/image prompts
+     * from a free-form user mood/vibe request (e.g., "이런 분위기로 만들어줘").
+     */
+    public static VibePackResult generatePhrasesAndPosesFromVibe(
+            String apiKey,
+            String vibeRequest,
+            int count,
+            String stickerLangCode,
+            String uiLangCode,
+            boolean keepAllPeople,
+            String preferredTextModel) throws Exception {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("API Key is not set.");
+        }
+        if (vibeRequest == null || vibeRequest.trim().isEmpty()) {
+            throw new IllegalArgumentException("Vibe request is empty.");
+        }
+        int safeCount = Math.max(1, Math.min(15, count));
+        String captionLangName = "ko".equals(stickerLangCode) ? "Korean"
+                : ("ja".equals(stickerLangCode) ? "Japanese" : "English");
+        String poseLangName = "ko".equals(uiLangCode) ? "Korean"
+                : ("ja".equals(uiLangCode) ? "Japanese" : "English");
+        String subjectHint = keepAllPeople
+                ? "multiple people together in each sticker"
+                : "one main character in each sticker";
+
+        String prompt = "You are a creative messenger sticker art director and copywriter.\n"
+                + "The user wants a set of " + safeCount + " custom messenger stickers with this vibe/concept:\n"
+                + "\"" + vibeRequest.trim() + "\"\n\n"
+                + "Generate BOTH:\n"
+                + "1) \"style\": a short overall art/atmosphere instruction (1 sentence in " + poseLangName + ") capturing this vibe (outfit, props, lighting, mood).\n"
+                + "2) \"items\": an array of EXACTLY " + safeCount + " distinct stickers, each with:\n"
+                + "   - \"phrase\": a short, punchy, expressive messenger caption in " + captionLangName + " (2 to 12 chars/words).\n"
+                + "   - \"pose\": a vivid visual scene/pose/expression/prop/effect description in " + poseLangName + " for " + subjectHint + " (15 to 50 chars).\n\n"
+                + "Return ONLY valid JSON with no markdown or commentary:\n"
+                + "{\"style\":\"...\",\"items\":[{\"phrase\":\"...\",\"pose\":\"...\"}]}";
+
+        List<String> modelsToTry = new ArrayList<>();
+        if (preferredTextModel != null && !preferredTextModel.trim().isEmpty()) {
+            modelsToTry.add(preferredTextModel.trim());
+        }
+        for (String m : TEXT_MODELS_PRIORITY) {
+            if (!modelsToTry.contains(m)) modelsToTry.add(m);
+        }
+
+        Exception lastErr = null;
+        for (String model : modelsToTry) {
+            try {
+                JSONObject payload = new JSONObject();
+                JSONArray contents = new JSONArray();
+                JSONObject userContent = new JSONObject();
+                JSONArray parts = new JSONArray();
+                parts.put(new JSONObject().put("text", prompt));
+                userContent.put("role", "user");
+                userContent.put("parts", parts);
+                contents.put(userContent);
+                payload.put("contents", contents);
+
+                String respStr = postJson(GEMINI_API_BASE + "/" + model + ":generateContent?key=" + apiKey.trim(), payload.toString(), 30000);
+                JSONObject respJson = new JSONObject(respStr);
+                reportUsageFromResponse(model, respJson, false);
+                JSONArray candidates = respJson.optJSONArray("candidates");
+                if (candidates != null && candidates.length() > 0) {
+                    JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
+                    if (content != null) {
+                        JSONArray respParts = content.optJSONArray("parts");
+                        if (respParts != null) {
+                            for (int i = 0; i < respParts.length(); i++) {
+                                String txt = respParts.getJSONObject(i).optString("text", "").trim();
+                                int start = txt.indexOf('{');
+                                int end = txt.lastIndexOf('}');
+                                if (start >= 0 && end > start) {
+                                    JSONObject obj = new JSONObject(txt.substring(start, end + 1));
+                                    String style = obj.optString("style", "").trim();
+                                    JSONArray items = obj.optJSONArray("items");
+                                    if (items != null && items.length() >= safeCount) {
+                                        List<String> phrases = new ArrayList<>(safeCount);
+                                        List<String> poses = new ArrayList<>(safeCount);
+                                        for (int k = 0; k < safeCount; k++) {
+                                            JSONObject it = items.getJSONObject(k);
+                                            phrases.add(it.optString("phrase", "").trim());
+                                            poses.add(it.optString("pose", "").trim());
+                                        }
+                                        return new VibePackResult(style, phrases, poses);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                lastErr = e;
+            }
+        }
+        if (lastErr != null) throw lastErr;
+        throw new RuntimeException("Could not parse AI vibe generation response.");
+    }
+
     public static int[] getGridDimensions(int stickerCount) {
         int n = Math.max(1, Math.min(15, stickerCount));
         int cols = (n == 1) ? 1 : (n == 2 || n == 4) ? 2 : 3;
