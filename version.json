@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 20,
-  "latestVersionName": "6.0",
-  "releaseNotes": "• 🎨 새로운 직관적 앱 아이콘 적용 (마법봉 + 이모티콘 말풍선)\n• 🌐 스마트폰 언어 설정 자동 연동 (한국어 / 日本語 / English)\n• 🔑 Gemini API Key 쉬운 발급 가이드 전용 페이지 추가 (원클릭 이동 & 붙여넣기)\n• 🔧 업데이트 안내 창 버튼 가독성 개선 및 기본 메일 주소 초기화",
+  "latestVersionCode": 21,
+  "latestVersionName": "6.1",
+  "releaseNotes": "• 🔒 Google Play 사진 및 동영상 권한 정책 완전 준수 (불필요한 READ_MEDIA_IMAGES 권한 제거 및 Android 공식 사진 선택 도구 적용)\n• 🌐 한국어 / 日本語 / English 다국어 지원 및 API Key 쉬운 발급 가이드 제공",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }

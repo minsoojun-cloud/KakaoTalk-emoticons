@@ -736,9 +736,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v6.0 (ML Kit 무료 배경 제거)",
-                "ステップウィザード · v6.0 (ML Kit 無料背景透過)",
-                "Step Wizard · v6.0 (Free On-Device ML Kit)"
+                "단계별 탭 마법사 · v6.1 (ML Kit 무료 배경 제거)",
+                "ステップウィザード · v6.1 (ML Kit 無料背景透過)",
+                "Step Wizard · v6.1 (Free On-Device ML Kit)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);
@@ -5102,11 +5102,7 @@ public class MainActivity extends AppCompatActivity {
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 needed.add(Manifest.permission.CAMERA);
             }
-            if (Build.VERSION.SDK_INT >= 33) {
-                if (checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-                    needed.add(Manifest.permission.READ_MEDIA_IMAGES);
-                }
-            } else if (Build.VERSION.SDK_INT <= 28) {
+            if (Build.VERSION.SDK_INT <= 28) {
                 if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                     needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
                 }
@@ -5155,12 +5151,27 @@ public class MainActivity extends AppCompatActivity {
 
     private void launchNativeGalleryPicker() {
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Official Android Photo Picker (API 33+): requires zero READ_MEDIA_IMAGES permission
+                Intent pickIntent = new Intent(MediaStore.ACTION_PICK_IMAGES);
+                pickIntent.setType("image/*");
+                startActivityForResult(pickIntent, REQ_NATIVE_GALLERY);
+                return;
+            }
+        } catch (Exception ignored) {
+            // Fall through to standard system document/content picker
+        }
+        try {
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("image/*");
-            startActivityForResult(Intent.createChooser(intent, "사진 앨범에서 선택"), REQ_NATIVE_GALLERY);
+            startActivityForResult(
+                    Intent.createChooser(intent, t("사진 앨범에서 선택", "写真を選択", "Select a photo")),
+                    REQ_NATIVE_GALLERY);
         } catch (Exception e) {
-            Toast.makeText(this, "갤러리 열기 실패: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this,
+                    t("갤러리 열기 실패: ", "ギャラリーを開けません: ", "Failed to open gallery: ") + e.getMessage(),
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
