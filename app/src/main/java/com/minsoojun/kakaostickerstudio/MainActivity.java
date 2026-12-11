@@ -65,6 +65,7 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesResponseListener;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
 import com.android.billingclient.api.QueryPurchasesParams;
 
 import org.json.JSONArray;
@@ -725,7 +726,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v5.1 (ML Kit 무료 배경 제거)");
+        subTv.setText("단계별 탭 마법사 · v5.2 (ML Kit 무료 배경 제거)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -1444,7 +1445,9 @@ public class MainActivity extends AppCompatActivity {
 
         playBillingClient.queryProductDetailsAsync(params, new ProductDetailsResponseListener() {
             @Override
-            public void onProductDetailsResponse(BillingResult billingResult, List<ProductDetails> productDetailsList) {
+            public void onProductDetailsResponse(BillingResult billingResult, QueryProductDetailsResult queryProductDetailsResult) {
+                List<ProductDetails> productDetailsList =
+                        queryProductDetailsResult != null ? queryProductDetailsResult.getProductDetailsList() : null;
                 if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK
                         && productDetailsList != null && !productDetailsList.isEmpty()) {
                     coffeeProductDetails = productDetailsList.get(0);
