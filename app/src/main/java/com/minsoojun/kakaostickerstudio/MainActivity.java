@@ -689,7 +689,7 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(titleTv, 15.5f);
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
-        subTv.setText("단계별 탭 마법사 · v4.9 (GYM 헬스 · 최신 Gemini 3.x)");
+        subTv.setText("단계별 탭 마법사 · v5.0 (온디바이스 ML Kit 무료 배경 제거)");
         subTv.setTextColor(Color.parseColor("#5C3A3A"));
         setScaledSp(subTv, 10.5f);
         titleCol.addView(titleTv);
@@ -3977,11 +3977,11 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     Bitmap step1Bmp = OnDeviceStickerEngine.cropPersonCenter(selectedPhotoBytes, 1024, keepAllPeople);
 
-                    updateProgressModal("2/4단계: 흰색 배경 분리 중...",
+                    updateProgressModal("2/4단계: 온디바이스(ML Kit) 무료 배경 제거 중...",
                             keepAllPeople
-                                    ? "사진 속 모든 인물을 유지하면서 배경만 순수 흰색(#FFFFFF)으로 분리하고 있습니다."
-                                    : "주인공 1명을 중심으로 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.");
-                    Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhite(apiKey, step1Bmp, keepAllPeople);
+                                    ? "스마트폰 내부 ML Kit로 API 비용 없이 사진 속 모든 인물을 유지하며 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다."
+                                    : "스마트폰 내부 ML Kit로 API 비용 없이 주인공 1명을 중심으로 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.");
+                    Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhiteOnDevice(step1Bmp, keepAllPeople);
 
                     updateProgressModal("3/4단계: " + stickerCount + "종 이모티콘 생성 중...",
                             "선택하신 화풍(" + moodLabel + ")과 " + stickerCount + "개 문구·포즈로 이모티콘을 생성하고 있습니다 (약 20~40초 소요).");

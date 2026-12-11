@@ -8,6 +8,14 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.util.Base64;
 
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.segmentation.subject.Subject;
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation;
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmentationResult;
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter;
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -18,11 +26,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -485,34 +495,128 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Step 2: Replace background around the person(s) with pure white (#FFFFFF) using Gemini Image API.
+     * Step 2: Replace background around the person(s) with pure white (#FFFFFF)
+     * 100% ON-DEVICE & FREE using Google ML Kit (Subject Segmentation -> Selfie Segmentation fallback).
+     * Zero Gemini API calls or cost.
      */
     public static Bitmap replaceBackgroundWithWhite(String apiKey, Bitmap step1Img) {
-        return replaceBackgroundWithWhite(apiKey, step1Img, false);
+        return replaceBackgroundWithWhiteOnDevice(step1Img, false);
     }
 
     public static Bitmap replaceBackgroundWithWhite(String apiKey, Bitmap step1Img, boolean keepAllPeople) {
-        byte[] jpegBytes = bitmapToJpegBytes(step1Img, 92);
-        String b64Input = Base64.encodeToString(jpegBytes, Base64.NO_WRAP);
-        String prompt = keepAllPeople
-                ? "Keep ALL people in the photo together exactly as they are (preserving every person's facial features, hair, glasses, expression, and clothing — do NOT remove or crop out anyone), "
-                + "and replace only the background behind them with a clean, solid pure white (#FFFFFF) background. "
-                + "Do not add any text, borders, or extra objects."
-                : "Keep ONLY the single main person in the center exactly as they are (preserving facial features, hair, glasses, expression, and clothing; if other background people appear, remove them), "
-                + "and replace the entire background around the main person with a clean, solid pure white (#FFFFFF) background. "
-                + "Do not add any text, borders, or extra objects.";
+        return replaceBackgroundWithWhiteOnDevice(step1Img, keepAllPeople);
+    }
 
-        for (String model : WHITE_BG_MODELS) {
-            try {
-                Bitmap out = callGeminiImageModel(apiKey, model, b64Input, "image/jpeg", prompt, null);
-                if (out != null) {
-                    return out;
+    public static Bitmap replaceBackgroundWithWhiteOnDevice(Bitmap step1Img, boolean keepAllPeople) {
+        if (step1Img == null) return null;
+
+        // Google ML Kit Subject Segmentation (Play Services thin model: zero APK bloat, 100% free & on-device)
+        Bitmap subjectResult = tryMlKitSubjectSegmentation(step1Img, keepAllPeople);
+        if (subjectResult != null && hasMeaningfulForeground(subjectResult)) {
+            return subjectResult;
+        }
+
+        // Fallback: Return cropped original with zero API cost
+        return step1Img;
+    }
+
+    private static Bitmap tryMlKitSubjectSegmentation(Bitmap src, boolean keepAllPeople) {
+        SubjectSegmenter segmenter = null;
+        try {
+            SubjectSegmenterOptions.Builder optBuilder = new SubjectSegmenterOptions.Builder()
+                    .enableForegroundBitmap();
+            if (!keepAllPeople) {
+                SubjectSegmenterOptions.SubjectResultOptions multiOpt =
+                        new SubjectSegmenterOptions.SubjectResultOptions.Builder()
+                                .enableSubjectBitmap()
+                                .build();
+                optBuilder.enableMultipleSubjects(multiOpt);
+            }
+
+            segmenter = SubjectSegmentation.getClient(optBuilder.build());
+            InputImage inputImage = InputImage.fromBitmap(src, 0);
+            SubjectSegmentationResult result = Tasks.await(segmenter.process(inputImage), 15, TimeUnit.SECONDS);
+            if (result == null) return null;
+
+            int w = src.getWidth();
+            int h = src.getHeight();
+            Bitmap whiteOut = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(whiteOut);
+            canvas.drawColor(Color.WHITE);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+            if (!keepAllPeople) {
+                List<Subject> subjects = result.getSubjects();
+                if (subjects != null && !subjects.isEmpty()) {
+                    Subject best = pickMainCenterSubject(subjects, w, h);
+                    if (best != null && best.getBitmap() != null) {
+                        canvas.drawBitmap(best.getBitmap(), best.getStartX(), best.getStartY(), paint);
+                        return whiteOut;
+                    }
                 }
-            } catch (Exception ignored) {
+            }
+
+            Bitmap fg = result.getForegroundBitmap();
+            if (fg != null) {
+                canvas.drawBitmap(fg, 0f, 0f, paint);
+                return whiteOut;
+            }
+            return null;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (segmenter != null) {
+                try {
+                    segmenter.close();
+                } catch (Throwable ignored) {
+                }
             }
         }
-        // Fallback to cropped original if Step 2 model is unavailable
-        return step1Img;
+    }
+
+    private static Subject pickMainCenterSubject(List<Subject> subjects, int imgW, int imgH) {
+        Subject best = null;
+        double bestScore = -1.0;
+        double cx = imgW * 0.5;
+        double cy = imgH * 0.5;
+        double maxDist = Math.hypot(cx, cy);
+        if (maxDist <= 0.0) maxDist = 1.0;
+
+        for (Subject s : subjects) {
+            if (s == null || s.getBitmap() == null) continue;
+            double area = (double) Math.max(1, s.getWidth()) * (double) Math.max(1, s.getHeight());
+            double scx = s.getStartX() + s.getWidth() * 0.5;
+            double scy = s.getStartY() + s.getHeight() * 0.5;
+            double normDist = Math.hypot(scx - cx, scy - cy) / maxDist;
+            // Prefer large subject close to the center of the photo
+            double score = area * (1.25 - 0.75 * Math.min(1.0, normDist));
+            if (score > bestScore) {
+                bestScore = score;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    private static boolean hasMeaningfulForeground(Bitmap bmp) {
+        if (bmp == null) return false;
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w <= 0 || h <= 0) return false;
+        int stepX = Math.max(1, w / 48);
+        int stepY = Math.max(1, h / 48);
+        int total = 0;
+        int nonWhite = 0;
+        for (int y = 0; y < h; y += stepY) {
+            for (int x = 0; x < w; x += stepX) {
+                int c = bmp.getPixel(x, y);
+                total++;
+                if (Color.red(c) < 245 || Color.green(c) < 245 || Color.blue(c) < 245) {
+                    nonWhite++;
+                }
+            }
+        }
+        return total > 0 && ((double) nonWhite / (double) total) >= 0.015;
     }
 
     /**

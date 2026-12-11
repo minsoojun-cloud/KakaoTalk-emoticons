@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 16,
-  "latestVersionName": "4.9",
-  "releaseNotes": "• 💪 GYM 헬스 테마 신규 추가 (근육운동 + 유산소운동 15종 포즈 및 5개 국어 문구)\n• 운동 유형 선택 지원: 전체(근육+유산소) / 🏋️ 근육운동 집중 / 🏃 유산소운동 집중",
+  "latestVersionCode": 17,
+  "latestVersionName": "5.0",
+  "releaseNotes": "• 🚀 Step 2 배경 제거를 Android 온디바이스 ML Kit Subject Segmentation(무료)로 교체\n• 💰 이미지 생성 API 호출 2회→1회로 절감 (요금 약 50% 절감 및 속도 향상)",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }
