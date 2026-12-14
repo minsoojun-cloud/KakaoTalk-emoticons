@@ -124,9 +124,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_LAST_MOOD_ID = "last_mood_id";
     private static final String KEY_LAST_SUBJECT_MODE = "last_subject_mode";
     private static final String KEY_LAST_LANG_ID = "last_sticker_lang_id";
-    private static final String KEY_STICKER_FONT_PREFIX = "sticker_font_id_";
     private static final String KEY_LAST_CRASH_LOG = "last_crash_diagnostic_log";
-    private final java.util.Map<String, Typeface> typefaceCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
     private static final String KEY_LAST_RUN_USD = "last_run_cost_usd";
@@ -1634,38 +1632,6 @@ public class MainActivity extends AppCompatActivity {
         fontCard.addView(fontGrid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         list.addView(fontCard, cardMarginParams());
-
-        // Settings Card 2-B: Free Sticker Caption Font Selector (언어별 무료 폰트 선택)
-        LinearLayout stickerFontCard = createSectionCard("#FFFFFF", "#E5E8EB");
-        stickerFontCard.addView(createSectionHeader("🔤",
-                t("스티커 문자 무료 폰트 설정", "スタンプ文字の無料フォント設定", "Sticker Caption Free Font"),
-                t("언어별 무료 폰트", "言語別無料フォント", "Free Fonts")));
-
-        stickerFontLangHintTv = new TextView(this);
-        setScaledSp(stickerFontLangHintTv, 11.5f);
-        stickerFontLangHintTv.setTextColor(COLOR_TEXT_SUB);
-        LinearLayout.LayoutParams sfhLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sfhLp.bottomMargin = dp(8);
-        stickerFontCard.addView(stickerFontLangHintTv, sfhLp);
-
-        stickerFontPickerBtn = new Button(this);
-        stickerFontPickerBtn.setAllCaps(false);
-        setScaledSp(stickerFontPickerBtn, 12.5f);
-        stickerFontPickerBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        stickerFontPickerBtn.setTextColor(Color.parseColor("#1E3A8A"));
-        stickerFontPickerBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        stickerFontPickerBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
-        stickerFontPickerBtn.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 10));
-        stickerFontPickerBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openStickerFontPickerDialog();
-            }
-        });
-        stickerFontCard.addView(stickerFontPickerBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        list.addView(stickerFontCard, cardMarginParams());
 
         // Settings Card 3: Sender & Recipient Email Settings
         LinearLayout emailSettingsCard = createSectionCard("#FFFFFF", "#E5E8EB");
@@ -3559,29 +3525,6 @@ public class MainActivity extends AppCompatActivity {
         switchBgRow.addView(swTransBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
         resultContentCard.addView(switchBgRow, sbrLp);
 
-        // Instant Offline Real TTF Font Switcher on Result Screen (0 API cost!)
-        Button switchFontOfflineBtn = new Button(this);
-        switchFontOfflineBtn.setText(t(
-                "🔤 스티커 폰트 즉시 변경 (무료 · API 재호출 없음)",
-                "🔤 スタンプフォント即時変更（無料・再生成なし）",
-                "🔤 Switch Sticker Font Instantly (Free · Offline)"
-        ));
-        switchFontOfflineBtn.setAllCaps(false);
-        setScaledSp(switchFontOfflineBtn, 12f);
-        switchFontOfflineBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        switchFontOfflineBtn.setTextColor(Color.parseColor("#1E3A8A"));
-        switchFontOfflineBtn.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 10));
-        switchFontOfflineBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openStickerFontPickerDialog(true);
-            }
-        });
-        LinearLayout.LayoutParams sfoLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
-        sfoLp.topMargin = dp(8);
-        resultContentCard.addView(switchFontOfflineBtn, sfoLp);
-
         // 3x5 Sheet Preview (tappable for full original sheet view)
         sheetPreviewContainer = new FrameLayout(this);
         sheetPreviewContainer.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -4486,23 +4429,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshStickerFontSpinnerUi() {
-        try {
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
-            StickerFontPreset cur = getSelectedStickerFontPreset();
-            if (stickerFontPickerBtn != null) {
-                stickerFontPickerBtn.setText("🔤 " + cur.label + "   ▾");
-            }
-            if (stickerFontLangHintTv != null) {
-                LanguagePreset lp = getSelectedLanguagePreset();
-                stickerFontLangHintTv.setText(t(
-                        "현재 스티커 언어(" + lp.flag + " " + lp.label + ")에서 무료로 사용 가능한 폰트 스타일을 선택하세요.",
-                        "現在のスタンプ言語(" + lp.flag + " " + lp.label + ")で無料利用できるフォントスタイルを選択してください。",
-                        "Choose a free open-source font style for your current sticker language (" + lp.flag + " " + lp.label + ")."
-                ));
-            }
-        } catch (Throwable ignored) {
-        }
+        selectedStickerFontId = "default";
     }
 
     private void installCrashDiagnosticHandler() {
@@ -4599,71 +4526,15 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private Typeface loadSelectedStickerTypeface() {
-        try {
-            StickerFontPreset preset = getSelectedStickerFontPreset();
-            if (preset.assetFileName == null || preset.assetFileName.isEmpty()) {
-                return null; // AI auto-drawn text mode
-            }
-            Typeface cached = typefaceCache.get(preset.assetFileName);
-            if (cached != null) {
-                return cached;
-            }
-            Typeface loaded = Typeface.createFromAsset(getAssets(), preset.assetFileName);
-            if (loaded != null) {
-                typefaceCache.put(preset.assetFileName, loaded);
-                return loaded;
-            }
-            return Typeface.DEFAULT_BOLD;
-        } catch (Throwable ignored) {
-            return Typeface.DEFAULT_BOLD;
-        }
+        return null; // Pre-font-setting mode: AI draws text directly, zero TTF asset loading
     }
 
     private void openStickerFontPickerDialog() {
-        openStickerFontPickerDialog(false);
+        // Removed in v7.3 (reverted to pre-font-setting mode)
     }
 
     private void openStickerFontPickerDialog(final boolean reprocessResultImmediately) {
-        if (isFinishing() || isDestroyed()) return;
-        try {
-            final List<StickerFontPreset> listFonts = getFreeFontsForLanguage(selectedLanguageId);
-            final String[] items = new String[listFonts.size()];
-            int checkedIdx = 0;
-            for (int i = 0; i < listFonts.size(); i++) {
-                items[i] = listFonts.get(i).label;
-                if (listFonts.get(i).id.equals(selectedStickerFontId)) {
-                    checkedIdx = i;
-                }
-            }
-            new AlertDialog.Builder(this)
-                    .setTitle(t("🔤 무료 스티커 문자 폰트 선택", "🔤 無料スタンプ文字フォント選択", "🔤 Select Free Sticker Font"))
-                    .setSingleChoiceItems(items, checkedIdx, new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            try {
-                                if (which >= 0 && which < listFonts.size()) {
-                                    StickerFontPreset picked = listFonts.get(which);
-                                    selectedStickerFontId = picked.id;
-                                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                                            .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
-                                            .apply();
-                                    refreshStickerFontSpinnerUi();
-                                    refreshPromptIfAuto();
-                                    saveLastPhrasesAndScenes();
-                                    Toast.makeText(MainActivity.this, "🔤 " + picked.label, Toast.LENGTH_SHORT).show();
-                                    if (reprocessResultImmediately && lastRawSheetBitmap != null) {
-                                        reprocessBgOffline(selectedBgMode);
-                                    }
-                                }
-                            } catch (Throwable ignored) {
-                            }
-                            dialog.dismiss();
-                        }
-                    })
-                    .setNegativeButton(t("닫기", "閉じる", "Close"), null)
-                    .show();
-        } catch (Throwable ignored) {
-        }
+        // Removed in v7.3 (reverted to pre-font-setting mode)
     }
 
     private void refreshPromptIfAuto() {
@@ -4744,21 +4615,10 @@ public class MainActivity extends AppCompatActivity {
                 ? "첨부한 사진 속 인물의 실제 사진 얼굴을 그대로 살려 '실사 처럼' 스타일의 메신저 이모티콘 " + n + "종 시트를 제작해줘.\n"
                 : "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 메신저 스타일 이모티콘 " + n + "종 시트를 제작해줘.\n";
 
-        StickerFontPreset fontPreset = getSelectedStickerFontPreset();
-        boolean useRealTtfOverlay = (fontPreset.assetFileName != null && !fontPreset.assetFileName.isEmpty());
+        String textRules = "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
+                + "4. " + lang.fontInstruction + "\n";
 
-        String textRules;
-        if (useRealTtfOverlay) {
-            textRules = "3. [절대 엄수 - 글자 없이 캐릭터만 그리기 (STRICTLY NO TEXT)]: 이미지 안에 어떤 한글·일본어·영어 글자, 숫자, 말풍선 텍스트도 절대 그리지 마세요! 텍스트는 앱이 실제 TTF 폰트로 별도 합성합니다.\n"
-                    + "4. 각 칸의 상단 25%는 순수 흰색(#FFFFFF) 여백으로 비워두고, 캐릭터와 소품·이펙트는 각 칸의 중앙~하단 75%에 크고 선명하게 배치해줘.\n";
-        } else {
-            textRules = "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
-                    + "4. " + fontPreset.promptInstruction + "\n";
-        }
-
-        String textListSection = useRealTtfOverlay
-                ? "[각 칸의 감정·상황·포즈 구성 (총 " + n + "개 — 문구는 그리지 말고 해당 감정의 표정과 포즈만 생생하게 표현)]\n"
-                : "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
+        String textListSection = "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
                 + "[" + cols + "열 x " + rows + "행 문구 및 상황·소품 구성 (총 " + n + "개, 중복 없이 정확히 아래 순서대로 배치)]\n";
 
         return introLine
@@ -5075,7 +4935,7 @@ public class MainActivity extends AppCompatActivity {
             if ("ko".equals(savedLang) || "ja".equals(savedLang) || "en".equals(savedLang)) {
                 selectedLanguageId = savedLang;
             }
-            selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
+            selectedStickerFontId = "default";
 
             isUpdatingPhrasesProgrammatically = true;
             String savedVibe = prefs.getString(KEY_LAST_VIBE_TEXT, "");
@@ -5440,11 +5300,7 @@ public class MainActivity extends AppCompatActivity {
             if ("ko".equals(presetLang) || "ja".equals(presetLang) || "en".equals(presetLang)) {
                 selectedLanguageId = presetLang;
             }
-            String presetFont = obj.optString("fontId", "default");
-            selectedStickerFontId = presetFont;
-            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                    .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
-                    .apply();
+            selectedStickerFontId = "default";
 
             JSONArray pArr = obj.optJSONArray("phrases");
             JSONArray sArr = obj.optJSONArray("scenes");
@@ -5634,8 +5490,8 @@ public class MainActivity extends AppCompatActivity {
         final String recipientEmail = emailInput.getText().toString().trim();
         final String moodLabel = getLocalizedMoodLabel(getSelectedMoodPreset());
         final String langLabel = getSelectedLanguagePreset().label;
-        // Pre-load & cache Typeface on the main UI thread (safe on Android 17 / Galaxy Z Flip6)
-        final Typeface preloadedCaptionTf = loadSelectedStickerTypeface();
+        // Pre-font-setting mode: AI draws text directly (no TTF font loading)
+        final Typeface preloadedCaptionTf = null;
 
         bottomNextBtn.setEnabled(false);
         resetActiveRunBilling();

@@ -1,9 +1,9 @@
 {
-  "latestVersionCode": 28,
-  "latestVersionName": "7.2",
-  "versionCode": 28,
-  "versionName": "7.2",
-  "releaseNotes": "v7.2: Android 17 (API 37) 및 Galaxy Z Flip6 호환성 최적화 — TTF 폰트 무압축(noCompress) mmap 로드, 메인 스레드 폰트 캐싱, Android 17 MemoryLimiter 대응 비트맵 메모리 대폭 절감, 백그라운드/UI 예외 안전망 및 설정 내 진단·크래시 로그 뷰어 추가",
+  "latestVersionCode": 29,
+  "latestVersionName": "7.3",
+  "versionCode": 29,
+  "versionName": "7.3",
+  "releaseNotes": "v7.3: Android 17 단말기 안정화 — 스티커 폰트 설정 기능 및 내장 TTF 파일(13종) 완전 제거(폰트 설정 이전의 안정적인 AI 자동 글씨 방식으로 복귀), APK 용량 대폭 경량화(약 5MB), 사진 자르기·인물 선택·진단 로그 유지",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio"
 }

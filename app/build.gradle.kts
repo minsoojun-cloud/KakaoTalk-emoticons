@@ -10,12 +10,8 @@ android {
         applicationId = "com.minsoojun.kakaostickerstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 28
-        versionName = "7.2"
-    }
-
-    androidResources {
-        noCompress += listOf("ttf", "otf")
+        versionCode = 29
+        versionName = "7.3"
     }
 
     signingConfigs {
