@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 27,
-  "latestVersionName": "7.1",
-  "releaseNotes": "• 🔤 한국어 무료 TTF 폰트 [학교안심 떡볶이체 (KERIS · SIL OFL)] 신규 추가\n• 설정 및 결과 화면 [🔤 스티커 폰트 즉시 변경]에서 바로 선택 및 오프라인 즉시 적용 가능",
-  "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
-  "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
+  "versionCode": 28,
+  "versionName": "7.2",
+  "releaseNotes": "v7.2: Android 17 (API 37) 및 Galaxy Z Flip6 호환성 최적화 — TTF 폰트 무압축(noCompress) mmap 로드, 메인 스레드 폰트 캐싱, Android 17 MemoryLimiter 대응 비트맵 메모리 대폭 절감, 백그라운드/UI 예외 안전망 및 설정 내 진단·크래시 로그 뷰어 추가",
+  "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56",
+  "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio"
 }

@@ -3,7 +3,9 @@ package com.minsoojun.kakaostickerstudio;
 import android.Manifest;
 import android.accounts.AccountManager;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
+import android.app.ApplicationExitInfo;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentResolver;
@@ -123,6 +125,8 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_LAST_SUBJECT_MODE = "last_subject_mode";
     private static final String KEY_LAST_LANG_ID = "last_sticker_lang_id";
     private static final String KEY_STICKER_FONT_PREFIX = "sticker_font_id_";
+    private static final String KEY_LAST_CRASH_LOG = "last_crash_diagnostic_log";
+    private final java.util.Map<String, Typeface> typefaceCache = new java.util.concurrent.ConcurrentHashMap<>();
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
     private static final String KEY_LAST_RUN_USD = "last_run_cost_usd";
@@ -717,6 +721,7 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        installCrashDiagnosticHandler();
         appUiLang = detectSystemAppLang();
         selectedLanguageId = appUiLang;
         loadInitialFontScaleOnly();
@@ -1811,6 +1816,24 @@ public class MainActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
         cubLp.topMargin = dp(8);
         verCard.addView(checkUpdateBtn, cubLp);
+
+        Button diagBtn = new Button(this);
+        diagBtn.setText(t("🐞 진단 / 오류 로그 보기", "🐞 診断・クラッシュログを表示", "🐞 View Crash / Exit Diagnostics"));
+        diagBtn.setAllCaps(false);
+        setScaledSp(diagBtn, 12f);
+        diagBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        diagBtn.setTextColor(COLOR_TEXT_MAIN);
+        diagBtn.setBackground(roundedBox(Color.parseColor("#F1F5F9"), COLOR_BORDER, 1, 10));
+        diagBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openCrashDiagnosticsDialog();
+            }
+        });
+        LinearLayout.LayoutParams diagLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+        diagLp.topMargin = dp(8);
+        verCard.addView(diagBtn, diagLp);
 
         list.addView(verCard, cardMarginParams());
 
@@ -4482,15 +4505,117 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void installCrashDiagnosticHandler() {
+        try {
+            final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+                @Override
+                public void uncaughtException(Thread thread, Throwable ex) {
+                    try {
+                        java.io.StringWriter sw = new java.io.StringWriter();
+                        java.io.PrintWriter pw = new java.io.PrintWriter(sw);
+                        pw.println("Time: " + new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new java.util.Date()));
+                        pw.println("App: v" + getInstalledVersionName() + " (" + getInstalledVersionCode() + ")");
+                        pw.println("Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (Android " + Build.VERSION.RELEASE + " / API " + Build.VERSION.SDK_INT + ")");
+                        pw.println("Font: " + selectedStickerFontId + " | Lang: " + selectedLanguageId + " | Count: " + selectedStickerCount);
+                        pw.println("Thread: " + (thread != null ? thread.getName() : "unknown"));
+                        ex.printStackTrace(pw);
+                        pw.flush();
+                        String trace = sw.toString();
+                        if (trace.length() > 6000) trace = trace.substring(0, 6000);
+                        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                                .putString(KEY_LAST_CRASH_LOG, trace)
+                                .commit();
+                    } catch (Throwable ignored) {
+                    }
+                    if (prev != null) {
+                        prev.uncaughtException(thread, ex);
+                    }
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void openCrashDiagnosticsDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        StringBuilder sb = new StringBuilder();
+        sb.append("📱 Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL).append("\n");
+        sb.append("🤖 OS: Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("📦 App: v").append(getInstalledVersionName()).append(" (code ").append(getInstalledVersionCode()).append(")\n");
+        sb.append("🔤 Font: ").append(selectedStickerFontId).append(" (").append(selectedLanguageId).append(")\n\n");
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(getPackageName(), 0, 5);
+                    if (exits != null && !exits.isEmpty()) {
+                        sb.append("=== Android OS Exit History (최근 5회) ===\n");
+                        java.text.SimpleDateFormat sdf = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US);
+                        for (ApplicationExitInfo info : exits) {
+                            sb.append("• ").append(sdf.format(new java.util.Date(info.getTimestamp())))
+                                    .append(" | reason=").append(info.getReason())
+                                    .append(" | status=").append(info.getStatus())
+                                    .append(" | desc=").append(info.getDescription())
+                                    .append("\n");
+                        }
+                        sb.append("\n");
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        String savedLog = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString(KEY_LAST_CRASH_LOG, "");
+        if (!savedLog.isEmpty()) {
+            sb.append("=== Last Uncaught Exception ===\n").append(savedLog);
+        } else {
+            sb.append(t("기록된 Java 크래시 로그가 없습니다.", "記録されたクラッシュログはありません。", "No uncaught Java crash log recorded."));
+        }
+
+        final String fullDiag = sb.toString();
+        new AlertDialog.Builder(this)
+                .setTitle(t("🐞 진단 / 오류 로그", "🐞 診断・クラッシュログ", "🐞 Crash & Exit Diagnostics"))
+                .setMessage(fullDiag)
+                .setPositiveButton(t("📋 로그 복사", "📋 ログをコピー", "📋 Copy Log"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(ClipData.newPlainText("crash_diag", fullDiag));
+                            Toast.makeText(MainActivity.this, t("📋 진단 로그를 복사했습니다.", "📋 ログをコピーしました。", "📋 Diagnostics copied."), Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNeutralButton(t("지우기", "クリア", "Clear"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().remove(KEY_LAST_CRASH_LOG).apply();
+                    }
+                })
+                .setNegativeButton(t("닫기", "閉じる", "Close"), null)
+                .show();
+    }
+
     private Typeface loadSelectedStickerTypeface() {
         try {
             StickerFontPreset preset = getSelectedStickerFontPreset();
             if (preset.assetFileName == null || preset.assetFileName.isEmpty()) {
                 return null; // AI auto-drawn text mode
             }
-            return Typeface.createFromAsset(getAssets(), preset.assetFileName);
+            Typeface cached = typefaceCache.get(preset.assetFileName);
+            if (cached != null) {
+                return cached;
+            }
+            Typeface loaded = Typeface.createFromAsset(getAssets(), preset.assetFileName);
+            if (loaded != null) {
+                typefaceCache.put(preset.assetFileName, loaded);
+                return loaded;
+            }
+            return Typeface.DEFAULT_BOLD;
         } catch (Throwable ignored) {
-            return null;
+            return Typeface.DEFAULT_BOLD;
         }
     }
 
@@ -5406,44 +5531,48 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showProgressModal(String title, String desc) {
-        if (progressDialog == null) {
-            LinearLayout box = new LinearLayout(this);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setGravity(Gravity.CENTER);
-            box.setPadding(dp(24), dp(24), dp(24), dp(24));
-            box.setBackground(roundedBox(Color.WHITE, 0, 0, 16));
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            if (progressDialog == null) {
+                LinearLayout box = new LinearLayout(this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                box.setGravity(Gravity.CENTER);
+                box.setPadding(dp(24), dp(24), dp(24), dp(24));
+                box.setBackground(roundedBox(Color.WHITE, 0, 0, 16));
 
-            ProgressBar pb = new ProgressBar(this);
-            box.addView(pb, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                ProgressBar pb = new ProgressBar(this);
+                box.addView(pb, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-            progressTitleView = new TextView(this);
-            setScaledSp(progressTitleView, 15.5f);
-            progressTitleView.setTypeface(Typeface.DEFAULT_BOLD);
-            progressTitleView.setTextColor(COLOR_TEXT_MAIN);
-            progressTitleView.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            ptLp.topMargin = dp(12);
-            box.addView(progressTitleView, ptLp);
+                progressTitleView = new TextView(this);
+                setScaledSp(progressTitleView, 15.5f);
+                progressTitleView.setTypeface(Typeface.DEFAULT_BOLD);
+                progressTitleView.setTextColor(COLOR_TEXT_MAIN);
+                progressTitleView.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams ptLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ptLp.topMargin = dp(12);
+                box.addView(progressTitleView, ptLp);
 
-            progressDescView = new TextView(this);
-            setScaledSp(progressDescView, 12.5f);
-            progressDescView.setTextColor(COLOR_TEXT_SUB);
-            progressDescView.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams pdLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            pdLp.topMargin = dp(6);
-            box.addView(progressDescView, pdLp);
+                progressDescView = new TextView(this);
+                setScaledSp(progressDescView, 12.5f);
+                progressDescView.setTextColor(COLOR_TEXT_SUB);
+                progressDescView.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams pdLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pdLp.topMargin = dp(6);
+                box.addView(progressDescView, pdLp);
 
-            progressDialog = new AlertDialog.Builder(this)
-                    .setView(box)
-                    .setCancelable(false)
-                    .create();
-        }
-        progressTitleView.setText(title);
-        progressDescView.setText(desc);
-        if (!progressDialog.isShowing()) {
-            progressDialog.show();
+                progressDialog = new AlertDialog.Builder(this)
+                        .setView(box)
+                        .setCancelable(false)
+                        .create();
+            }
+            progressTitleView.setText(title);
+            progressDescView.setText(desc);
+            if (!progressDialog.isShowing()) {
+                progressDialog.show();
+            }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -5460,8 +5589,11 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (progressDialog != null && progressDialog.isShowing()) {
-                    progressDialog.dismiss();
+                try {
+                    if (progressDialog != null && progressDialog.isShowing() && !isDestroyed()) {
+                        progressDialog.dismiss();
+                    }
+                } catch (Throwable ignored) {
                 }
             }
         });
@@ -5502,6 +5634,8 @@ public class MainActivity extends AppCompatActivity {
         final String recipientEmail = emailInput.getText().toString().trim();
         final String moodLabel = getLocalizedMoodLabel(getSelectedMoodPreset());
         final String langLabel = getSelectedLanguagePreset().label;
+        // Pre-load & cache Typeface on the main UI thread (safe on Android 17 / Galaxy Z Flip6)
+        final Typeface preloadedCaptionTf = loadSelectedStickerTypeface();
 
         bottomNextBtn.setEnabled(false);
         resetActiveRunBilling();
@@ -5556,11 +5690,19 @@ public class MainActivity extends AppCompatActivity {
                             t("스마트폰 내부에서 분할, 배경 처리 및 ZIP 압축을 수행 중입니다.",
                               "端末内で切り抜き・背景処理・ZIP圧縮を行っています。",
                               "Slicing, processing background, and zipping on your device."));
-                    final Typeface captionTf = loadSelectedStickerTypeface();
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
                             sheetPair.bitmap, phrases, bgMode, stickerSize, sheetPair.model,
-                            gridDims[0], gridDims[1], stickerCount, captionTf);
+                            gridDims[0], gridDims[1], stickerCount, preloadedCaptionTf);
 
+                    if (step2Bmp != null && step2Bmp != step1Bmp && !step2Bmp.isRecycled()) {
+                        step2Bmp.recycle();
+                    }
+                    if (step1Bmp != null && !step1Bmp.isRecycled()) {
+                        step1Bmp.recycle();
+                    }
+                    if (lastRawSheetBitmap != null && lastRawSheetBitmap != sheetPair.bitmap && !lastRawSheetBitmap.isRecycled()) {
+                        lastRawSheetBitmap.recycle();
+                    }
                     lastRawSheetBitmap = sheetPair.bitmap;
                     lastPhrases = phrases;
                     lastStickerCount = stickerCount;
@@ -5573,30 +5715,41 @@ public class MainActivity extends AppCompatActivity {
                     final String zipName = "ai_stickers_" + stickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     try {
                         writeBytesToDownloads(sr.zipBytes, "application/zip", zipName);
-                    } catch (Exception ignored) {
+                    } catch (Throwable ignored) {
                     }
 
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            hideProgressModal();
-                            bottomNextBtn.setEnabled(true);
-                            renderResultSectionUi(sr, zipName);
-                            switchToTab(TAB_RESULT);
-                            stageFilesForEmailAndLaunchIntent(sr, recipientEmail);
+                            try {
+                                hideProgressModal();
+                                bottomNextBtn.setEnabled(true);
+                                if (isFinishing() || isDestroyed()) return;
+                                renderResultSectionUi(sr, zipName);
+                                switchToTab(TAB_RESULT);
+                                stageFilesForEmailAndLaunchIntent(sr, recipientEmail);
+                            } catch (Throwable uiErr) {
+                                if (!isFinishing() && !isDestroyed()) {
+                                    Toast.makeText(MainActivity.this, "화면 표시 오류: " + uiErr.getMessage(), Toast.LENGTH_LONG).show();
+                                }
+                            }
                         }
                     });
-                } catch (final Exception e) {
+                } catch (final Throwable e) {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
                             hideProgressModal();
                             bottomNextBtn.setEnabled(true);
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("생성 실패")
-                                    .setMessage(e.getMessage())
-                                    .setPositiveButton("확인", null)
-                                    .show();
+                            if (isFinishing() || isDestroyed()) return;
+                            try {
+                                new AlertDialog.Builder(MainActivity.this)
+                                        .setTitle(t("생성 실패", "生成失敗", "Generation Failed"))
+                                        .setMessage(e.getClass().getSimpleName() + ": " + e.getMessage())
+                                        .setPositiveButton(t("확인", "OK", "OK"), null)
+                                        .show();
+                            } catch (Throwable ignored) {
+                            }
                         }
                     });
                 }
@@ -5611,32 +5764,41 @@ public class MainActivity extends AppCompatActivity {
         }
         selectedBgMode = newBgMode;
         refreshBgOptionUi();
-        showProgressModal("배경 즉시 변환 중...", "API 재호출 없이 기기 내부에서 배경을 변환하고 있습니다.");
+        final Typeface preloadedCaptionTf = loadSelectedStickerTypeface();
+        showProgressModal(
+                t("배경/폰트 즉시 변환 중...", "背景・フォントを即座に変換中...", "Applying font/background offline..."),
+                t("API 재호출 없이 기기 내부에서 변환하고 있습니다.", "API再呼び出しなしで端末内で変換しています。", "Processing on-device with zero API cost."));
 
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     int[] dims = OnDeviceStickerEngine.getGridDimensions(lastStickerCount);
-                    final Typeface captionTf = loadSelectedStickerTypeface();
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
                             lastRawSheetBitmap, lastPhrases, newBgMode, selectedStickerSize, lastUsedModel,
-                            dims[0], dims[1], lastStickerCount, captionTf);
+                            dims[0], dims[1], lastStickerCount, preloadedCaptionTf);
                     lastSliceResult = sr;
                     final String zipName = "ai_stickers_" + lastStickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            hideProgressModal();
-                            renderResultSectionUi(sr, zipName);
+                            try {
+                                hideProgressModal();
+                                if (!isFinishing() && !isDestroyed()) {
+                                    renderResultSectionUi(sr, zipName);
+                                }
+                            } catch (Throwable ignored) {
+                            }
                         }
                     });
-                } catch (final Exception e) {
+                } catch (final Throwable e) {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
                             hideProgressModal();
-                            Toast.makeText(MainActivity.this, "배경 전환 실패: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            if (!isFinishing() && !isDestroyed()) {
+                                Toast.makeText(MainActivity.this, "변환 실패: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            }
                         }
                     });
                 }
@@ -5702,8 +5864,13 @@ public class MainActivity extends AppCompatActivity {
             }
             ImageView iv = new ImageView(this);
             iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            Bitmap sBmp = BitmapFactory.decodeByteArray(st.originalPngBytes, 0, st.originalPngBytes.length);
-            iv.setImageBitmap(sBmp);
+            // Decode compact thumbnail for 92dp grid cell to stay well below Android 17 MemoryLimiter
+            BitmapFactory.Options thumbOpts = new BitmapFactory.Options();
+            thumbOpts.inSampleSize = (st.originalWidth > 300 || st.originalHeight > 300) ? 2 : 1;
+            Bitmap sBmp = BitmapFactory.decodeByteArray(st.originalPngBytes, 0, st.originalPngBytes.length, thumbOpts);
+            if (sBmp != null) {
+                iv.setImageBitmap(sBmp);
+            }
             imgWrap.addView(iv, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             imgWrap.setOnClickListener(new View.OnClickListener() {

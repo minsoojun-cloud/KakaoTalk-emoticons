@@ -170,7 +170,7 @@ public class OnDeviceStickerEngine {
             this.originalPngBytes = (originalPngBytes != null && originalPngBytes.length > 0) ? originalPngBytes : pngBytes;
             this.originalWidth = originalWidth;
             this.originalHeight = originalHeight;
-            this.dataUrl = "data:image/png;base64," + Base64.encodeToString(pngBytes, Base64.NO_WRAP);
+            this.dataUrl = "";
             this.sizeKb = Math.round((pngBytes.length / 1024.0) * 10.0) / 10.0;
         }
     }
@@ -195,7 +195,7 @@ public class OnDeviceStickerEngine {
                 String usedModel) {
             this.rawSheetPngBytes = rawSheetPngBytes;
             this.displaySheetPngBytes = displaySheetPngBytes;
-            this.sheetDataUrl = "data:image/png;base64," + Base64.encodeToString(displaySheetPngBytes, Base64.NO_WRAP);
+            this.sheetDataUrl = "";
             this.stickers = stickers;
             this.zipBytes = zipBytes;
             this.bgMode = bgMode;
@@ -1072,8 +1072,11 @@ public class OnDeviceStickerEngine {
                     String b64 = inl.optString("data", "");
                     if (!b64.isEmpty()) {
                         byte[] raw = Base64.decode(b64, Base64.DEFAULT);
-                        Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                        Bitmap bmp = decodeCappedBitmap(raw, 2048);
                         if (bmp != null) {
+                            if (lastFoundBmp != null && !lastFoundBmp.isRecycled()) {
+                                lastFoundBmp.recycle();
+                            }
                             lastFoundBmp = bmp;
                         }
                     }
@@ -1081,6 +1084,33 @@ public class OnDeviceStickerEngine {
             }
         }
         return lastFoundBmp;
+    }
+
+    private static Bitmap decodeCappedBitmap(byte[] raw, int maxDim) {
+        if (raw == null || raw.length == 0) return null;
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+        int rawMax = Math.max(bounds.outWidth, bounds.outHeight);
+        int sample = 1;
+        while (rawMax / (sample * 2) >= maxDim) {
+            sample *= 2;
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length, opts);
+        if (bmp != null && Math.max(bmp.getWidth(), bmp.getHeight()) > maxDim) {
+            float sc = (float) maxDim / (float) Math.max(bmp.getWidth(), bmp.getHeight());
+            int nw = Math.max(1, Math.round(bmp.getWidth() * sc));
+            int nh = Math.max(1, Math.round(bmp.getHeight() * sc));
+            Bitmap scaled = Bitmap.createScaledBitmap(bmp, nw, nh, true);
+            if (scaled != bmp) {
+                bmp.recycle();
+                bmp = scaled;
+            }
+        }
+        return bmp;
     }
 
     /**
@@ -1154,6 +1184,10 @@ public class OnDeviceStickerEngine {
 
         int[] xSplits = (safeCols == 1) ? new int[]{0, w} : findSplitCorridors(colNonWhite, safeCols, w);
         int[] ySplits = (safeRows == 1) ? new int[]{0, h} : findSplitCorridors(rowNonWhite, safeRows, h);
+        // Free large pixel & density arrays immediately to stay well under Android 17 MemoryLimiter
+        pixels = null;
+        colNonWhite = null;
+        rowNonWhite = null;
 
         boolean transparent = "transparent".equalsIgnoreCase(bgMode);
         List<SlicedSticker> stickers = new ArrayList<>(safeCount);
@@ -1163,10 +1197,10 @@ public class OnDeviceStickerEngine {
             for (int c = 0; c < safeCols; c++) {
                 int idx = r * safeCols + c;
                 if (idx >= safeCount) break;
-                int x0 = xSplits[c];
-                int x1 = Math.max(x0 + 1, xSplits[c + 1]);
-                int y0 = ySplits[r];
-                int y1 = Math.max(y0 + 1, ySplits[r + 1]);
+                int x0 = Math.max(0, Math.min(w - 1, xSplits[c]));
+                int x1 = Math.max(x0 + 1, Math.min(w, xSplits[c + 1]));
+                int y0 = Math.max(0, Math.min(h - 1, ySplits[r]));
+                int y1 = Math.max(y0 + 1, Math.min(h, ySplits[r + 1]));
 
                 String phrase = (phrases != null && idx < phrases.size()) ? phrases.get(idx) : ("sticker_" + (idx + 1));
                 Bitmap cell = Bitmap.createBitmap(cleaned, x0, y0, x1 - x0, y1 - y0);
@@ -1178,6 +1212,9 @@ public class OnDeviceStickerEngine {
                     Bitmap charOnly = extractOriginalCell(cell, transparent);
                     int origDim = Math.max(360, Math.min(512, Math.max(charOnly.getWidth(), charOnly.getHeight())));
                     originalSticker = composeStickerWithCaption(charOnly, phrase, captionTypeface, origDim, transparent, idx);
+                    if (charOnly != cell && !charOnly.isRecycled()) {
+                        charOnly.recycle();
+                    }
                     squareSticker = (stickerSize == origDim)
                             ? originalSticker
                             : Bitmap.createScaledBitmap(originalSticker, stickerSize, stickerSize, true);
@@ -1191,17 +1228,35 @@ public class OnDeviceStickerEngine {
                 String fname = String.format("%02d_%s.png", idx + 1, safePhrase);
                 byte[] sBytes = bitmapToPngBytes(squareSticker);
                 byte[] origBytes = bitmapToPngBytes(originalSticker);
+                int origW = originalSticker.getWidth();
+                int origH = originalSticker.getHeight();
                 stickers.add(new SlicedSticker(
-                        idx + 1, fname, phrase, sBytes, origBytes,
-                        originalSticker.getWidth(), originalSticker.getHeight()));
+                        idx + 1, fname, phrase, sBytes, origBytes, origW, origH));
+
+                if (squareSticker != originalSticker && !squareSticker.isRecycled()) {
+                    squareSticker.recycle();
+                }
+                if (captionTypeface == null && originalSticker != cell && !originalSticker.isRecycled()) {
+                    originalSticker.recycle();
+                }
+                if (cell != cleaned && !cell.isRecycled()) {
+                    cell.recycle();
+                }
             }
         }
 
         Bitmap processedSheet;
         if (captionTypeface != null && !renderedCellsForSheet.isEmpty()) {
             processedSheet = composeGridPreviewSheet(renderedCellsForSheet, safeCols, safeRows, transparent);
+            for (Bitmap b : renderedCellsForSheet) {
+                if (b != null && !b.isRecycled()) b.recycle();
+            }
+            renderedCellsForSheet.clear();
         } else {
             processedSheet = transparent ? removeOuterWhiteToTransparent(cleaned, 240) : cleaned;
+        }
+        if (processedSheet != cleaned && cleaned != sheetRgb && !cleaned.isRecycled()) {
+            cleaned.recycle();
         }
         Bitmap dispSheet = processedSheet;
         if (stickerSize <= 120 && safeCount >= 6) {
@@ -1212,6 +1267,12 @@ public class OnDeviceStickerEngine {
 
         byte[] rawSheetBytes = bitmapToPngBytes(sheetRgb);
         byte[] dispSheetBytes = bitmapToPngBytes(dispSheet);
+        if (dispSheet != processedSheet && !dispSheet.isRecycled()) {
+            dispSheet.recycle();
+        }
+        if (processedSheet != sheetRgb && !processedSheet.isRecycled()) {
+            processedSheet.recycle();
+        }
         byte[] zipBytes = buildZipBundle(dispSheetBytes, stickers);
 
         return new SliceResult(
