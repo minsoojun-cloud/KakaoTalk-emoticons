@@ -730,6 +730,127 @@ public class OnDeviceStickerEngine {
         return total > 0 && ((double) nonWhite / (double) total) >= 0.015;
     }
 
+    public static class DetectedSubject {
+        public final int displayIndex;
+        public final int startX;
+        public final int startY;
+        public final int width;
+        public final int height;
+        public final Bitmap cutoutBitmap;
+        public final Bitmap whiteThumbBitmap;
+
+        public DetectedSubject(int displayIndex, int startX, int startY, int width, int height,
+                               Bitmap cutoutBitmap, Bitmap whiteThumbBitmap) {
+            this.displayIndex = displayIndex;
+            this.startX = startX;
+            this.startY = startY;
+            this.width = width;
+            this.height = height;
+            this.cutoutBitmap = cutoutBitmap;
+            this.whiteThumbBitmap = whiteThumbBitmap;
+        }
+    }
+
+    /**
+     * Detects all distinct people/subjects in a photo 100% on-device via ML Kit Subject Segmentation
+     * so the user can tap to pick exactly which person(s) to turn into stickers.
+     */
+    public static List<DetectedSubject> detectSubjectsOnDevice(Bitmap src) {
+        List<DetectedSubject> out = new ArrayList<>();
+        if (src == null) return out;
+        SubjectSegmenter segmenter = null;
+        try {
+            SubjectSegmenterOptions.SubjectResultOptions multiOpt =
+                    new SubjectSegmenterOptions.SubjectResultOptions.Builder()
+                            .enableSubjectBitmap()
+                            .build();
+            SubjectSegmenterOptions options = new SubjectSegmenterOptions.Builder()
+                    .enableMultipleSubjects(multiOpt)
+                    .build();
+            segmenter = SubjectSegmentation.getClient(options);
+            InputImage inputImage = InputImage.fromBitmap(src, 0);
+            SubjectSegmentationResult result = Tasks.await(segmenter.process(inputImage), 15, TimeUnit.SECONDS);
+            if (result == null || result.getSubjects() == null) return out;
+
+            double totalArea = (double) src.getWidth() * (double) src.getHeight();
+            List<Subject> valid = new ArrayList<>();
+            for (Subject s : result.getSubjects()) {
+                if (s == null || s.getBitmap() == null) continue;
+                double area = (double) s.getWidth() * (double) s.getHeight();
+                if (area >= totalArea * 0.015) {
+                    valid.add(s);
+                }
+            }
+            // Sort left-to-right so #1, #2, #3 match natural visual order in the photo
+            valid.sort((a, b) -> Integer.compare(a.getStartX(), b.getStartX()));
+
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            for (int i = 0; i < valid.size(); i++) {
+                Subject s = valid.get(i);
+                Bitmap cut = s.getBitmap();
+                int side = Math.max(cut.getWidth(), cut.getHeight());
+                int pad = Math.max(8, Math.round(side * 0.08f));
+                int box = Math.min(360, side + pad * 2);
+                Bitmap thumb = Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(thumb);
+                c.drawColor(Color.WHITE);
+                float scale = (float) (box - pad * 2) / (float) Math.max(1, side);
+                int dw = Math.max(1, Math.round(cut.getWidth() * scale));
+                int dh = Math.max(1, Math.round(cut.getHeight() * scale));
+                int dx = (box - dw) / 2;
+                int dy = (box - dh) / 2;
+                c.drawBitmap(cut, null, new Rect(dx, dy, dx + dw, dy + dh), paint);
+                out.add(new DetectedSubject(i + 1, s.getStartX(), s.getStartY(), s.getWidth(), s.getHeight(), cut, thumb));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (segmenter != null) {
+                try {
+                    segmenter.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Composites only the user-selected person(s) onto a clean padded pure-white (#FFFFFF) bitmap.
+     */
+    public static Bitmap composeSelectedSubjectsOnWhite(Bitmap src, List<DetectedSubject> selected) {
+        if (src == null || selected == null || selected.isEmpty()) return src;
+        int minX = src.getWidth();
+        int minY = src.getHeight();
+        int maxX = 0;
+        int maxY = 0;
+        for (DetectedSubject ds : selected) {
+            minX = Math.min(minX, ds.startX);
+            minY = Math.min(minY, ds.startY);
+            maxX = Math.max(maxX, ds.startX + ds.width);
+            maxY = Math.max(maxY, ds.startY + ds.height);
+        }
+        int unionW = Math.max(1, maxX - minX);
+        int unionH = Math.max(1, maxY - minY);
+        int pad = Math.max(24, Math.round(Math.max(unionW, unionH) * 0.12f));
+        int outW = unionW + pad * 2;
+        int outH = unionH + pad * 2;
+
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        canvas.drawColor(Color.WHITE);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        for (DetectedSubject ds : selected) {
+            canvas.drawBitmap(ds.cutoutBitmap, ds.startX - minX + pad, ds.startY - minY + pad, paint);
+        }
+
+        int maxDim = 1024;
+        if (Math.max(outW, outH) > maxDim) {
+            float scale = (float) maxDim / (float) Math.max(outW, outH);
+            out = Bitmap.createScaledBitmap(out, Math.max(1, Math.round(outW * scale)), Math.max(1, Math.round(outH * scale)), true);
+        }
+        return out;
+    }
+
     /**
      * Step 3: Generate the Emoticon Sheet via Gemini Image API with dynamic aspect ratio.
      */

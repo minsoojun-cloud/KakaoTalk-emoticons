@@ -531,6 +531,9 @@ public class MainActivity extends AppCompatActivity {
     private int selectedStickerCount = 3; // Default 3 (range 1..15)
     private String selectedSubjectMode = "single"; // "single" (default: 1 person) or "all" (all people in photo)
     private byte[] selectedPhotoBytes = null;
+    private byte[] originalSelectedPhotoBytes = null;
+    private boolean hasUserManualCropOrSelection = false;
+    private boolean isPhotoAlreadyWhiteIsolated = false;
     private boolean isUpdatingPhrasesProgrammatically = false;
     private boolean isPasswordVisible = false;
 
@@ -591,6 +594,7 @@ public class MainActivity extends AppCompatActivity {
     private ImageView photoPreviewImage;
     private TextView photoPlaceholderText;
     private TextView photoReadyBadge;
+    private LinearLayout photoEditToolsRow;
     private LinearLayout photoSinglePersonBtn;
     private LinearLayout photoAllPeopleBtn;
 
@@ -906,9 +910,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v6.3 (ML Kit 무료 배경 제거)",
-                "ステップウィザード · v6.3 (ML Kit 無料背景透過)",
-                "Step Wizard · v6.3 (Free On-Device ML Kit)"
+                "단계별 탭 마법사 · v6.4 (ML Kit 무료 배경 제거)",
+                "ステップウィザード · v6.4 (ML Kit 無料背景透過)",
+                "Step Wizard · v6.4 (Free On-Device ML Kit)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);
@@ -2362,9 +2366,9 @@ public class MainActivity extends AppCompatActivity {
 
         TextView guideTv = new TextView(this);
         guideTv.setText(t(
-                "사진을 선택하거나 촬영하면 자동으로 다음 탭 [2. 🎭 테마 고르기]로 넘어갑니다.",
-                "写真を選択または撮影すると、自動で次のタブ[2. 🎭 テーマ選択]へ進みます。",
-                "After choosing or taking a photo, you'll automatically move to [2. 🎭 Theme]."
+                "사진을 선택하거나 촬영한 뒤, [✂️ 사진 자르기] 또는 [🎯 인물 선택]으로 원하는 인물만 지정할 수 있습니다.",
+                "写真を選択・撮影した後、[✂️ トリミング]や[🎯 人物を選択]でスタンプにしたい人物だけを選べます。",
+                "Pick or take a photo, then optionally use [✂️ Crop Photo] or [🎯 Pick Person] to select who you want."
         ));
         setScaledSp(guideTv, 12f);
         guideTv.setTextColor(COLOR_TEXT_SUB);
@@ -2395,6 +2399,12 @@ public class MainActivity extends AppCompatActivity {
         photoPreviewImage = new ImageView(this);
         photoPreviewImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
         photoPreviewImage.setVisibility(View.GONE);
+        photoPreviewImage.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPhotoCropDialog();
+            }
+        });
         previewBox.addView(photoPreviewImage, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -2451,6 +2461,64 @@ public class MainActivity extends AppCompatActivity {
         });
         photoBtns.addView(cameraBtn, new LinearLayout.LayoutParams(0, dp(50), 1f));
         photoCard.addView(photoBtns);
+
+        // Photo Edit Tools Row (Crop / Multi-Person Picker / Reset) — shown once a photo is loaded
+        photoEditToolsRow = new LinearLayout(this);
+        photoEditToolsRow.setOrientation(LinearLayout.HORIZONTAL);
+        photoEditToolsRow.setVisibility(View.GONE);
+        LinearLayout.LayoutParams petLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        petLp.topMargin = dp(10);
+
+        Button cropPhotoBtn = new Button(this);
+        cropPhotoBtn.setText(t("✂️ 사진 자르기", "✂️ トリミング", "✂️ Crop"));
+        cropPhotoBtn.setAllCaps(false);
+        setScaledSp(cropPhotoBtn, 12.5f);
+        cropPhotoBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        cropPhotoBtn.setTextColor(Color.parseColor("#1E3A8A"));
+        cropPhotoBtn.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#2563EB"), 1, 10));
+        cropPhotoBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPhotoCropDialog();
+            }
+        });
+        LinearLayout.LayoutParams cpbLp = new LinearLayout.LayoutParams(0, dp(44), 1.1f);
+        cpbLp.rightMargin = dp(6);
+        photoEditToolsRow.addView(cropPhotoBtn, cpbLp);
+
+        Button pickPersonBtn = new Button(this);
+        pickPersonBtn.setText(t("🎯 인물 선택", "🎯 人物を選択", "🎯 Pick Person"));
+        pickPersonBtn.setAllCaps(false);
+        setScaledSp(pickPersonBtn, 12.5f);
+        pickPersonBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        pickPersonBtn.setTextColor(Color.WHITE);
+        pickPersonBtn.setBackground(roundedBox(Color.parseColor("#4F46E5"), 0, 0, 10));
+        pickPersonBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openPersonPickerDialog();
+            }
+        });
+        LinearLayout.LayoutParams ppbLp = new LinearLayout.LayoutParams(0, dp(44), 1.2f);
+        ppbLp.rightMargin = dp(6);
+        photoEditToolsRow.addView(pickPersonBtn, ppbLp);
+
+        Button resetPhotoBtn = new Button(this);
+        resetPhotoBtn.setText(t("🔄 원본", "🔄 元画像", "🔄 Reset"));
+        resetPhotoBtn.setAllCaps(false);
+        setScaledSp(resetPhotoBtn, 12f);
+        resetPhotoBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        resetPhotoBtn.setTextColor(COLOR_TEXT_MAIN);
+        resetPhotoBtn.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        resetPhotoBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetPhotoToOriginal();
+            }
+        });
+        photoEditToolsRow.addView(resetPhotoBtn, new LinearLayout.LayoutParams(0, dp(44), 0.75f));
+        photoCard.addView(photoEditToolsRow, petLp);
 
         // Subject Mode Selector in Step 1
         TextView photoSubjLabel = new TextView(this);
@@ -5395,16 +5463,23 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void run() {
                 try {
-                    Bitmap step1Bmp = OnDeviceStickerEngine.cropPersonCenter(selectedPhotoBytes, 1024, keepAllPeople);
+                    Bitmap step1Bmp = OnDeviceStickerEngine.cropPersonCenter(
+                            selectedPhotoBytes, 1024, keepAllPeople || hasUserManualCropOrSelection);
 
-                    updateProgressModal(
-                            t("2/4단계: 온디바이스(ML Kit) 무료 배경 제거 중...",
-                              "2/4: オンデバイス(ML Kit)無料背景透過中...",
-                              "Step 2/4: Free On-Device ML Kit Background Removal..."),
-                            t("스마트폰 내부 ML Kit로 API 비용 없이 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.",
-                              "端末内ML KitでAPIコスト0円のまま背景を純白(#FFFFFF)に分離しています。",
-                              "Removing background on-device with ML Kit at zero API cost."));
-                    Bitmap step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhiteOnDevice(step1Bmp, keepAllPeople);
+                    Bitmap step2Bmp;
+                    if (isPhotoAlreadyWhiteIsolated) {
+                        step2Bmp = step1Bmp;
+                    } else {
+                        updateProgressModal(
+                                t("2/4단계: 온디바이스(ML Kit) 무료 배경 제거 중...",
+                                  "2/4: オンデバイス(ML Kit)無料背景透過中...",
+                                  "Step 2/4: Free On-Device ML Kit Background Removal..."),
+                                t("스마트폰 내부 ML Kit로 API 비용 없이 배경을 순수 흰색(#FFFFFF)으로 분리하고 있습니다.",
+                                  "端末内ML KitでAPIコスト0円のまま背景を純白(#FFFFFF)に分離しています。",
+                                  "Removing background on-device with ML Kit at zero API cost."));
+                        step2Bmp = OnDeviceStickerEngine.replaceBackgroundWithWhiteOnDevice(
+                                step1Bmp, keepAllPeople || hasUserManualCropOrSelection);
+                    }
 
                     updateProgressModal(
                             t("3/4단계: " + stickerCount + "종 이모티콘 생성 중...",
@@ -6001,7 +6076,11 @@ public class MainActivity extends AppCompatActivity {
                     }
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
                     bmp.compress(Bitmap.CompressFormat.JPEG, 92, bos);
-                    selectedPhotoBytes = bos.toByteArray();
+                    byte[] bytes = bos.toByteArray();
+                    originalSelectedPhotoBytes = bytes;
+                    selectedPhotoBytes = bytes;
+                    hasUserManualCropOrSelection = false;
+                    isPhotoAlreadyWhiteIsolated = false;
 
                     final Bitmap finalBmp = bmp;
                     runOnUiThread(new Runnable() {
@@ -6011,20 +6090,317 @@ public class MainActivity extends AppCompatActivity {
                             photoPreviewImage.setVisibility(View.VISIBLE);
                             photoPreviewImage.setImageBitmap(finalBmp);
                             photoReadyBadge.setVisibility(View.VISIBLE);
-                            Toast.makeText(MainActivity.this, "✅ 사진 준비 완료! 2단계(테마 고르기)로 이동합니다.", Toast.LENGTH_SHORT).show();
-                            switchToTab(TAB_THEME);
+                            if (photoEditToolsRow != null) {
+                                photoEditToolsRow.setVisibility(View.VISIBLE);
+                            }
+                            refreshStepTabsUi();
+                            Toast.makeText(MainActivity.this,
+                                    t("✅ 사진 준비 완료! 필요 시 [✂️ 사진 자르기] 또는 [🎯 인물 선택] 후 다음 단계로 이동하세요.",
+                                      "✅ 写真準備完了！必要に応じて[✂️ トリミング]や[🎯 人物を選択]してから次へ進んでください。",
+                                      "✅ Photo ready! Use [✂️ Crop] or [🎯 Pick Person] if needed, then tap Next."),
+                                    Toast.LENGTH_LONG).show();
                         }
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            Toast.makeText(MainActivity.this, "사진 로드 실패: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this,
+                                    t("사진 로드 실패: ", "写真の読み込み失敗: ", "Failed to load photo: ") + e.getMessage(),
+                                    Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
             }
         }).start();
+    }
+
+    private void applyEditedPhotoBitmap(Bitmap editedBmp, boolean alreadyWhiteIsolated, String toastMsg) {
+        if (editedBmp == null) return;
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        editedBmp.compress(Bitmap.CompressFormat.JPEG, 94, bos);
+        selectedPhotoBytes = bos.toByteArray();
+        hasUserManualCropOrSelection = true;
+        isPhotoAlreadyWhiteIsolated = alreadyWhiteIsolated;
+        photoPreviewImage.setImageBitmap(editedBmp);
+        photoPlaceholderText.setVisibility(View.GONE);
+        photoPreviewImage.setVisibility(View.VISIBLE);
+        photoReadyBadge.setVisibility(View.VISIBLE);
+        if (photoEditToolsRow != null) photoEditToolsRow.setVisibility(View.VISIBLE);
+        refreshStepTabsUi();
+        if (toastMsg != null && !toastMsg.isEmpty()) {
+            Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void resetPhotoToOriginal() {
+        if (originalSelectedPhotoBytes == null || originalSelectedPhotoBytes.length == 0) return;
+        Bitmap orig = BitmapFactory.decodeByteArray(originalSelectedPhotoBytes, 0, originalSelectedPhotoBytes.length);
+        if (orig == null) return;
+        selectedPhotoBytes = originalSelectedPhotoBytes;
+        hasUserManualCropOrSelection = false;
+        isPhotoAlreadyWhiteIsolated = false;
+        photoPreviewImage.setImageBitmap(orig);
+        Toast.makeText(this,
+                t("🔄 원본 사진으로 복원되었습니다.", "🔄 元の写真に戻しました。", "🔄 Restored original photo."),
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void openPhotoCropDialog() {
+        byte[] srcBytes = (originalSelectedPhotoBytes != null && originalSelectedPhotoBytes.length > 0)
+                ? originalSelectedPhotoBytes
+                : selectedPhotoBytes;
+        if (srcBytes == null || srcBytes.length == 0) {
+            Toast.makeText(this,
+                    t("먼저 사진을 선택해 주세요.", "先に写真を選択してください。", "Please select a photo first."),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Bitmap srcBmp = BitmapFactory.decodeByteArray(srcBytes, 0, srcBytes.length);
+        if (srcBmp == null) return;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        TextView hintTv = new TextView(this);
+        hintTv.setText(t(
+                "파란 모서리를 드래그해 크기를 조절하거나, 사각형 안을 드래그해 원하는 인물 위치로 옮기세요.",
+                "青い角をドラッグしてサイズ調整、枠内をドラッグして対象の人物に合わせてください。",
+                "Drag blue corners to resize, or drag inside the box to frame the person you want."
+        ));
+        setScaledSp(hintTv, 11.5f);
+        hintTv.setTextColor(COLOR_TEXT_SUB);
+        root.addView(hintTv);
+
+        final PhotoCropView cropView = new PhotoCropView(this);
+        cropView.setBitmap(srcBmp);
+        LinearLayout.LayoutParams cvLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(340));
+        cvLp.topMargin = dp(8);
+        cvLp.bottomMargin = dp(8);
+        root.addView(cropView, cvLp);
+
+        LinearLayout ratioRow = new LinearLayout(this);
+        ratioRow.setOrientation(LinearLayout.HORIZONTAL);
+        String[] rLabels = new String[]{
+                t("자유 비율", "フリー", "Free"),
+                t("1:1 정사각", "1:1 正方形", "1:1 Square"),
+                t("3:4 인물", "3:4 人物", "3:4 Portrait")
+        };
+        final float[] rVals = new float[]{0f, 1.0f, 0.75f};
+        for (int i = 0; i < rLabels.length; i++) {
+            final float rv = rVals[i];
+            Button rb = new Button(this);
+            rb.setText(rLabels[i]);
+            rb.setAllCaps(false);
+            setScaledSp(rb, 11.5f);
+            rb.setTypeface(Typeface.DEFAULT_BOLD);
+            rb.setTextColor(Color.parseColor("#1E3A8A"));
+            rb.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 8));
+            rb.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cropView.setAspectRatio(rv);
+                }
+            });
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+            if (i < rLabels.length - 1) rLp.rightMargin = dp(6);
+            ratioRow.addView(rb, rLp);
+        }
+        root.addView(ratioRow);
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle(t("✂️ 사진 자르기 / 인물 영역 선택", "✂️ 写真トリミング・人物エリア選択", "✂️ Crop Photo / Frame Person"))
+                .setView(root)
+                .setPositiveButton(t("✅ 이 영역 적용", "✅ この範囲を適用", "✅ Apply Crop"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Bitmap cropped = cropView.getCroppedBitmap();
+                        applyEditedPhotoBitmap(cropped, false,
+                                t("✂️ 선택한 영역으로 크롭되었습니다!", "✂️ 選択範囲でトリミングしました！", "✂️ Photo cropped!"));
+                    }
+                })
+                .setNeutralButton(t("🔄 전체 초기화", "🔄 リセット", "🔄 Reset"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        resetPhotoToOriginal();
+                    }
+                })
+                .setNegativeButton(t("취소", "キャンセル", "Cancel"), null)
+                .create();
+        dlg.show();
+    }
+
+    private void openPersonPickerDialog() {
+        byte[] srcBytes = (originalSelectedPhotoBytes != null && originalSelectedPhotoBytes.length > 0)
+                ? originalSelectedPhotoBytes
+                : selectedPhotoBytes;
+        if (srcBytes == null || srcBytes.length == 0) {
+            Toast.makeText(this,
+                    t("먼저 사진을 선택해 주세요.", "先に写真を選択してください。", "Please select a photo first."),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final Bitmap srcBmp = BitmapFactory.decodeByteArray(srcBytes, 0, srcBytes.length);
+        if (srcBmp == null) return;
+
+        showProgressModal(
+                t("🎯 사진 속 인물 자동 감지 중...", "🎯 写真内の人物を自動検出中...", "🎯 Detecting People in Photo..."),
+                t("온디바이스 ML Kit로 사진 속 인물을 찾고 있습니다 (무료).",
+                  "オンデバイスML Kitで人物を検出しています（無料）。",
+                  "Detecting subjects on-device with ML Kit (free)."));
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final List<OnDeviceStickerEngine.DetectedSubject> detected =
+                        OnDeviceStickerEngine.detectSubjectsOnDevice(srcBmp);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        hideProgressModal();
+                        if (detected.isEmpty()) {
+                            new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle(t("인물 자동 감지 안내", "人物自動検出のご案内", "Subject Detection"))
+                                    .setMessage(t(
+                                            "사진에서 개별 인물을 분리하지 못했습니다.\n[✂️ 사진 자르기]로 원하는 인물을 직접 선택해 주세요!",
+                                            "個別の人物を自動分離できませんでした。\n[✂️ トリミング]で対象の人物を手動で囲んでください！",
+                                            "Could not separate individual subjects automatically.\nPlease use [✂️ Crop Photo] to frame the person manually!"
+                                    ))
+                                    .setPositiveButton(t("✂️ 사진 자르기 열기", "✂️ トリミングを開く", "✂️ Open Crop"), new DialogInterface.OnClickListener() {
+                                        @Override
+                                        public void onClick(DialogInterface d, int w) {
+                                            openPhotoCropDialog();
+                                        }
+                                    })
+                                    .setNegativeButton(t("닫기", "閉じる", "Close"), null)
+                                    .show();
+                            return;
+                        }
+                        showPersonSelectionGridDialog(srcBmp, detected);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void showPersonSelectionGridDialog(
+            final Bitmap srcBmp,
+            final List<OnDeviceStickerEngine.DetectedSubject> detected) {
+        final boolean[] checked = new boolean[detected.size()];
+        checked[0] = true; // Pre-select first subject
+
+        ScrollView sv = new ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(10), dp(14), dp(10));
+
+        TextView descTv = new TextView(this);
+        descTv.setText(t(
+                "총 " + detected.size() + "개의 인물/피사체가 감지되었습니다.\n스티커로 만들 인물을 탭해서 선택하세요 (1명 또는 여러 명 선택 가능).",
+                "合計" + detected.size() + "件の人物・被写体を検出しました。\nスタンプにしたい人物をタップして選択してください（複数選択可）。",
+                "Detected " + detected.size() + " subject(s).\nTap to select 1 or more people to turn into stickers."
+        ));
+        setScaledSp(descTv, 12f);
+        descTv.setTextColor(COLOR_TEXT_SUB);
+        box.addView(descTv);
+
+        GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(2);
+        final List<LinearLayout> cards = new ArrayList<>();
+        final List<TextView> badges = new ArrayList<>();
+
+        for (int i = 0; i < detected.size(); i++) {
+            final int idx = i;
+            final OnDeviceStickerEngine.DetectedSubject ds = detected.get(i);
+            final LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(dp(8), dp(8), dp(8), dp(8));
+
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(ds.whiteThumbBitmap);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            card.addView(iv, new LinearLayout.LayoutParams(dp(120), dp(120)));
+
+            final TextView lbl = new TextView(this);
+            setScaledSp(lbl, 12f);
+            lbl.setTypeface(Typeface.DEFAULT_BOLD);
+            lbl.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lLp.topMargin = dp(6);
+            card.addView(lbl, lLp);
+
+            cards.add(card);
+            badges.add(lbl);
+
+            card.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    checked[idx] = !checked[idx];
+                    updatePersonPickerCardUi(cards, badges, checked);
+                }
+            });
+
+            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
+            glp.width = 0;
+            glp.columnSpec = GridLayout.spec(i % 2, 1, 1f);
+            glp.setMargins(dp(5), dp(6), dp(5), dp(6));
+            grid.addView(card, glp);
+        }
+        updatePersonPickerCardUi(cards, badges, checked);
+        box.addView(grid, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sv.addView(box);
+
+        new AlertDialog.Builder(this)
+                .setTitle(t("🎯 스티커로 만들 인물 선택", "🎯 スタンプにする人物を選択", "🎯 Pick Person(s) for Stickers"))
+                .setView(sv)
+                .setPositiveButton(t("✅ 선택한 인물 적용", "✅ 選択した人物を適用", "✅ Use Selected"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        List<OnDeviceStickerEngine.DetectedSubject> chosen = new ArrayList<>();
+                        for (int i = 0; i < detected.size(); i++) {
+                            if (checked[i]) chosen.add(detected.get(i));
+                        }
+                        if (chosen.isEmpty()) {
+                            Toast.makeText(MainActivity.this,
+                                    t("최소 1명 이상 선택해 주세요!", "1人以上選択してください！", "Please select at least 1 person!"),
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        Bitmap composed = OnDeviceStickerEngine.composeSelectedSubjectsOnWhite(srcBmp, chosen);
+                        selectedSubjectMode = chosen.size() > 1 ? "all" : "single";
+                        refreshSubjectModeUi();
+                        refreshPromptIfAuto();
+                        applyEditedPhotoBitmap(composed, true,
+                                t("🎯 선택한 " + chosen.size() + "명이 적용되었습니다!",
+                                  "🎯 選択した" + chosen.size() + "人を適用しました！",
+                                  "🎯 Applied " + chosen.size() + " selected person(s)!"));
+                    }
+                })
+                .setNeutralButton(t("✂️ 직접 자르기", "✂️ 手動トリミング", "✂️ Manual Crop"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        openPhotoCropDialog();
+                    }
+                })
+                .setNegativeButton(t("취소", "キャンセル", "Cancel"), null)
+                .show();
+    }
+
+    private void updatePersonPickerCardUi(List<LinearLayout> cards, List<TextView> badges, boolean[] checked) {
+        for (int i = 0; i < cards.size(); i++) {
+            boolean sel = checked[i];
+            cards.get(i).setBackground(roundedBox(
+                    sel ? Color.parseColor("#EFF6FF") : Color.WHITE,
+                    sel ? Color.parseColor("#2563EB") : COLOR_BORDER,
+                    sel ? 2 : 1, 12));
+            badges.get(i).setTextColor(sel ? Color.parseColor("#1D4ED8") : COLOR_TEXT_SUB);
+            badges.get(i).setText((sel ? "✅ " : "⬜ ") + t("인물 #" + (i + 1), "人物 #" + (i + 1), "Person #" + (i + 1)));
+        }
     }
 
     private void writeBytesToDownloads(byte[] bytes, String mimeType, String fileName) throws Exception {
