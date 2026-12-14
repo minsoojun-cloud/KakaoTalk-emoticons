@@ -10,6 +10,10 @@ import android.util.Base64;
 
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.Face;
+import com.google.mlkit.vision.face.FaceDetection;
+import com.google.mlkit.vision.face.FaceDetector;
+import com.google.mlkit.vision.face.FaceDetectorOptions;
 import com.google.mlkit.vision.segmentation.subject.Subject;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation;
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentationResult;
@@ -752,10 +756,110 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Detects all distinct people/subjects in a photo 100% on-device via ML Kit Subject Segmentation
-     * so the user can tap to pick exactly which person(s) to turn into stickers.
+     * Detects individual people by FACE FIRST using ML Kit Face Detection (separates people standing
+     * shoulder-to-shoulder cleanly!), with Subject Segmentation fallback for non-human subjects (pets).
      */
     public static List<DetectedSubject> detectSubjectsOnDevice(Bitmap src) {
+        List<DetectedSubject> faceResults = detectFacesAsSubjectsOnDevice(src);
+        if (!faceResults.isEmpty()) {
+            return faceResults;
+        }
+        return detectConnectedSubjectsFallback(src);
+    }
+
+    private static List<DetectedSubject> detectFacesAsSubjectsOnDevice(Bitmap src) {
+        List<DetectedSubject> out = new ArrayList<>();
+        if (src == null) return out;
+        FaceDetector detector = null;
+        try {
+            FaceDetectorOptions options = new FaceDetectorOptions.Builder()
+                    .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
+                    .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+                    .setMinFaceSize(0.05f)
+                    .build();
+            detector = FaceDetection.getClient(options);
+            InputImage inputImage = InputImage.fromBitmap(src, 0);
+            List<Face> faces = Tasks.await(detector.process(inputImage), 12, TimeUnit.SECONDS);
+            if (faces == null || faces.isEmpty()) return out;
+
+            // Sort faces left-to-right for natural #1, #2, #3 ordering
+            List<Rect> boxes = new ArrayList<>();
+            int imgW = src.getWidth();
+            int imgH = src.getHeight();
+            for (Face f : faces) {
+                Rect r = new Rect(f.getBoundingBox());
+                r.intersect(0, 0, imgW, imgH);
+                if (r.width() >= 16 && r.height() >= 16) {
+                    boxes.add(r);
+                }
+            }
+            if (boxes.isEmpty()) return out;
+            boxes.sort((a, b) -> Integer.compare(a.centerX(), b.centerX()));
+
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            for (int i = 0; i < boxes.size(); i++) {
+                Rect fb = boxes.get(i);
+                int fw = fb.width();
+                int fh = fb.height();
+
+                // Expand around face to include hair & upper shoulders
+                int left = Math.max(0, fb.left - Math.round(fw * 0.45f));
+                int right = Math.min(imgW, fb.right + Math.round(fw * 0.45f));
+                int top = Math.max(0, fb.top - Math.round(fh * 0.55f));
+                int bottom = Math.min(imgH, fb.bottom + Math.round(fh * 0.95f));
+
+                // Prevent neighboring faces from bleeding into this person's portrait crop
+                if (i > 0) {
+                    Rect prev = boxes.get(i - 1);
+                    if (Math.abs(prev.centerY() - fb.centerY()) < Math.max(fh, prev.height()) * 1.6f) {
+                        int midX = (prev.right + fb.left) / 2;
+                        if (midX > left && midX < fb.left) {
+                            left = midX;
+                        }
+                    }
+                }
+                if (i < boxes.size() - 1) {
+                    Rect next = boxes.get(i + 1);
+                    if (Math.abs(next.centerY() - fb.centerY()) < Math.max(fh, next.height()) * 1.6f) {
+                        int midX = (fb.right + next.left) / 2;
+                        if (midX < right && midX > fb.right) {
+                            right = midX;
+                        }
+                    }
+                }
+
+                int cw = Math.max(1, right - left);
+                int ch = Math.max(1, bottom - top);
+                Bitmap portraitCrop = Bitmap.createBitmap(src, left, top, cw, ch);
+
+                // Compact 220x220 face-focused thumbnail (low RAM for Fold / low-spec devices)
+                int thumbSize = 220;
+                Bitmap thumb = Bitmap.createBitmap(thumbSize, thumbSize, Bitmap.Config.RGB_565);
+                Canvas c = new Canvas(thumb);
+                c.drawColor(Color.WHITE);
+                int side = Math.max(cw, ch);
+                float scale = (float) (thumbSize - 12) / (float) Math.max(1, side);
+                int dw = Math.max(1, Math.round(cw * scale));
+                int dh = Math.max(1, Math.round(ch * scale));
+                c.drawBitmap(portraitCrop, null, new Rect((thumbSize - dw) / 2, (thumbSize - dh) / 2,
+                        (thumbSize - dw) / 2 + dw, (thumbSize - dh) / 2 + dh), paint);
+
+                out.add(new DetectedSubject(i + 1, left, top, cw, ch, portraitCrop, thumb));
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (detector != null) {
+                try {
+                    detector.close();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<DetectedSubject> detectConnectedSubjectsFallback(Bitmap src) {
         List<DetectedSubject> out = new ArrayList<>();
         if (src == null) return out;
         SubjectSegmenter segmenter = null;
@@ -781,25 +885,22 @@ public class OnDeviceStickerEngine {
                     valid.add(s);
                 }
             }
-            // Sort left-to-right so #1, #2, #3 match natural visual order in the photo
             valid.sort((a, b) -> Integer.compare(a.getStartX(), b.getStartX()));
 
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < valid.size(); i++) {
                 Subject s = valid.get(i);
                 Bitmap cut = s.getBitmap();
-                int side = Math.max(cut.getWidth(), cut.getHeight());
-                int pad = Math.max(8, Math.round(side * 0.08f));
-                int box = Math.min(360, side + pad * 2);
-                Bitmap thumb = Bitmap.createBitmap(box, box, Bitmap.Config.ARGB_8888);
+                int thumbSize = 220;
+                Bitmap thumb = Bitmap.createBitmap(thumbSize, thumbSize, Bitmap.Config.RGB_565);
                 Canvas c = new Canvas(thumb);
                 c.drawColor(Color.WHITE);
-                float scale = (float) (box - pad * 2) / (float) Math.max(1, side);
+                int side = Math.max(cut.getWidth(), cut.getHeight());
+                float scale = (float) (thumbSize - 16) / (float) Math.max(1, side);
                 int dw = Math.max(1, Math.round(cut.getWidth() * scale));
                 int dh = Math.max(1, Math.round(cut.getHeight() * scale));
-                int dx = (box - dw) / 2;
-                int dy = (box - dh) / 2;
-                c.drawBitmap(cut, null, new Rect(dx, dy, dx + dw, dy + dh), paint);
+                c.drawBitmap(cut, null, new Rect((thumbSize - dw) / 2, (thumbSize - dh) / 2,
+                        (thumbSize - dw) / 2 + dw, (thumbSize - dh) / 2 + dh), paint);
                 out.add(new DetectedSubject(i + 1, s.getStartX(), s.getStartY(), s.getWidth(), s.getHeight(), cut, thumb));
             }
         } catch (Throwable ignored) {
@@ -815,38 +916,40 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Composites only the user-selected person(s) onto a clean padded pure-white (#FFFFFF) bitmap.
+     * Composites only the user-selected person(s) onto a clean padded canvas.
+     * Single person: returns crisp portrait crop directly (ready for ML Kit white bg removal).
+     * Multiple people: lays out selected portraits cleanly side-by-side on pure white (#FFFFFF).
      */
     public static Bitmap composeSelectedSubjectsOnWhite(Bitmap src, List<DetectedSubject> selected) {
         if (src == null || selected == null || selected.isEmpty()) return src;
-        int minX = src.getWidth();
-        int minY = src.getHeight();
-        int maxX = 0;
-        int maxY = 0;
-        for (DetectedSubject ds : selected) {
-            minX = Math.min(minX, ds.startX);
-            minY = Math.min(minY, ds.startY);
-            maxX = Math.max(maxX, ds.startX + ds.width);
-            maxY = Math.max(maxY, ds.startY + ds.height);
+        if (selected.size() == 1) {
+            return selected.get(0).cutoutBitmap;
         }
-        int unionW = Math.max(1, maxX - minX);
-        int unionH = Math.max(1, maxY - minY);
-        int pad = Math.max(24, Math.round(Math.max(unionW, unionH) * 0.12f));
-        int outW = unionW + pad * 2;
-        int outH = unionH + pad * 2;
-
-        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        int pad = 20;
+        int targetH = 512;
+        int totalW = pad;
+        List<Bitmap> scaled = new ArrayList<>();
+        for (DetectedSubject ds : selected) {
+            Bitmap b = ds.cutoutBitmap;
+            float sc = (float) targetH / (float) Math.max(1, b.getHeight());
+            int sw = Math.max(1, Math.round(b.getWidth() * sc));
+            scaled.add(Bitmap.createScaledBitmap(b, sw, targetH, true));
+            totalW += sw + pad;
+        }
+        int outH = targetH + pad * 2;
+        Bitmap out = Bitmap.createBitmap(totalW, outH, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         canvas.drawColor(Color.WHITE);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        for (DetectedSubject ds : selected) {
-            canvas.drawBitmap(ds.cutoutBitmap, ds.startX - minX + pad, ds.startY - minY + pad, paint);
+        int curX = pad;
+        for (Bitmap sb : scaled) {
+            canvas.drawBitmap(sb, curX, pad, paint);
+            curX += sb.getWidth() + pad;
         }
-
         int maxDim = 1024;
-        if (Math.max(outW, outH) > maxDim) {
-            float scale = (float) maxDim / (float) Math.max(outW, outH);
-            out = Bitmap.createScaledBitmap(out, Math.max(1, Math.round(outW * scale)), Math.max(1, Math.round(outH * scale)), true);
+        if (Math.max(totalW, outH) > maxDim) {
+            float scale = (float) maxDim / (float) Math.max(totalW, outH);
+            out = Bitmap.createScaledBitmap(out, Math.max(1, Math.round(totalW * scale)), Math.max(1, Math.round(outH * scale)), true);
         }
         return out;
     }

@@ -10,8 +10,8 @@ android {
         applicationId = "com.minsoojun.kakaostickerstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 24
-        versionName = "6.4"
+        versionCode = 25
+        versionName = "6.5"
     }
 
     signingConfigs {
@@ -47,5 +47,6 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.core:core:1.12.0")
     implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
     implementation("com.android.billingclient:billing:8.3.0")
 }

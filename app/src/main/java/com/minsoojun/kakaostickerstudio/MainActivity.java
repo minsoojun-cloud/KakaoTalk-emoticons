@@ -497,12 +497,9 @@ public class MainActivity extends AppCompatActivity {
                     "Write the English text in the style of the free font 'Caveat Brush': expressive, bold handwritten brush-pen lettering.")
     );
 
-    private Spinner stickerFontSpinner;
+    private Button stickerFontPickerBtn;
     private TextView stickerFontLangHintTv;
-    private ArrayAdapter<String> stickerFontAdapter;
-    private final List<String> activeStickerFontLabels = new ArrayList<>();
     private String selectedStickerFontId = "default";
-    private boolean isUpdatingFontSpinnerProgrammatically = false;
 
     private final List<String> activeImageModelIds = new ArrayList<>(Arrays.asList(MODEL_IDS));
     private final List<String> activeImageModelLabels = new ArrayList<>(Arrays.asList(MODEL_LABELS));
@@ -814,17 +811,21 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyFontScaleToViewTree(View v) {
-        if (v instanceof TextView) {
-            Object tag = v.getTag(TAG_BASE_SP);
-            if (tag instanceof Float) {
-                ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_SP, ((Float) tag) * currentFontScale);
+        if (v == null || isFinishing() || isDestroyed()) return;
+        try {
+            if (v instanceof TextView) {
+                Object tag = v.getTag(TAG_BASE_SP);
+                if (tag instanceof Float) {
+                    ((TextView) v).setTextSize(TypedValue.COMPLEX_UNIT_SP, ((Float) tag) * currentFontScale);
+                }
             }
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                applyFontScaleToViewTree(vg.getChildAt(i));
+            if (v instanceof ViewGroup) {
+                ViewGroup vg = (ViewGroup) v;
+                for (int i = 0; i < vg.getChildCount(); i++) {
+                    applyFontScaleToViewTree(vg.getChildAt(i));
+                }
             }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -910,9 +911,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v6.4 (ML Kit 무료 배경 제거)",
-                "ステップウィザード · v6.4 (ML Kit 無料背景透過)",
-                "Step Wizard · v6.4 (Free On-Device ML Kit)"
+                "단계별 탭 마법사 · v6.5 (얼굴 선택 · 저메모리 최적화)",
+                "ステップウィザード · v6.5 (顔選択・省メモリ最適化)",
+                "Step Wizard · v6.5 (Face Picker · Low-RAM Optimized)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);
@@ -1664,31 +1665,21 @@ public class MainActivity extends AppCompatActivity {
         sfhLp.bottomMargin = dp(8);
         stickerFontCard.addView(stickerFontLangHintTv, sfhLp);
 
-        stickerFontSpinner = new Spinner(this);
-        stickerFontAdapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_dropdown_item, activeStickerFontLabels);
-        stickerFontSpinner.setAdapter(stickerFontAdapter);
-        stickerFontSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
-        stickerFontSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+        stickerFontPickerBtn = new Button(this);
+        stickerFontPickerBtn.setAllCaps(false);
+        setScaledSp(stickerFontPickerBtn, 12.5f);
+        stickerFontPickerBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        stickerFontPickerBtn.setTextColor(Color.parseColor("#1E3A8A"));
+        stickerFontPickerBtn.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        stickerFontPickerBtn.setPadding(dp(12), dp(10), dp(12), dp(10));
+        stickerFontPickerBtn.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 10));
+        stickerFontPickerBtn.setOnClickListener(new View.OnClickListener() {
             @Override
-            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                if (isUpdatingFontSpinnerProgrammatically) return;
-                List<StickerFontPreset> listFonts = getFreeFontsForLanguage(selectedLanguageId);
-                if (position >= 0 && position < listFonts.size()) {
-                    selectedStickerFontId = listFonts.get(position).id;
-                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                            .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
-                            .apply();
-                    refreshPromptIfAuto();
-                    saveLastPhrasesAndScenes();
-                }
-            }
-
-            @Override
-            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            public void onClick(View v) {
+                openStickerFontPickerDialog();
             }
         });
-        stickerFontCard.addView(stickerFontSpinner, new LinearLayout.LayoutParams(
+        stickerFontCard.addView(stickerFontPickerBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         list.addView(stickerFontCard, cardMarginParams());
 
@@ -4470,31 +4461,62 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshStickerFontSpinnerUi() {
-        if (stickerFontSpinner == null || stickerFontAdapter == null) return;
-        List<StickerFontPreset> list = getFreeFontsForLanguage(selectedLanguageId);
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
-
-        isUpdatingFontSpinnerProgrammatically = true;
-        activeStickerFontLabels.clear();
-        int selIdx = 0;
-        for (int i = 0; i < list.size(); i++) {
-            activeStickerFontLabels.add(list.get(i).label);
-            if (list.get(i).id.equals(selectedStickerFontId)) {
-                selIdx = i;
+        try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
+            StickerFontPreset cur = getSelectedStickerFontPreset();
+            if (stickerFontPickerBtn != null) {
+                stickerFontPickerBtn.setText("🔤 " + cur.label + "   ▾");
             }
+            if (stickerFontLangHintTv != null) {
+                LanguagePreset lp = getSelectedLanguagePreset();
+                stickerFontLangHintTv.setText(t(
+                        "현재 스티커 언어(" + lp.flag + " " + lp.label + ")에서 무료로 사용 가능한 폰트 스타일을 선택하세요.",
+                        "現在のスタンプ言語(" + lp.flag + " " + lp.label + ")で無料利用できるフォントスタイルを選択してください。",
+                        "Choose a free open-source font style for your current sticker language (" + lp.flag + " " + lp.label + ")."
+                ));
+            }
+        } catch (Throwable ignored) {
         }
-        stickerFontAdapter.notifyDataSetChanged();
-        stickerFontSpinner.setSelection(selIdx, false);
-        isUpdatingFontSpinnerProgrammatically = false;
+    }
 
-        if (stickerFontLangHintTv != null) {
-            LanguagePreset lp = getSelectedLanguagePreset();
-            stickerFontLangHintTv.setText(t(
-                    "현재 스티커 언어(" + lp.flag + " " + lp.label + ")에서 무료로 사용 가능한 폰트 스타일을 선택하세요.",
-                    "現在のスタンプ言語(" + lp.flag + " " + lp.label + ")で無料利用できるフォントスタイルを選択してください。",
-                    "Choose a free open-source font style for your current sticker language (" + lp.flag + " " + lp.label + ")."
-            ));
+    private void openStickerFontPickerDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        try {
+            final List<StickerFontPreset> listFonts = getFreeFontsForLanguage(selectedLanguageId);
+            final String[] items = new String[listFonts.size()];
+            int checkedIdx = 0;
+            for (int i = 0; i < listFonts.size(); i++) {
+                items[i] = listFonts.get(i).label;
+                if (listFonts.get(i).id.equals(selectedStickerFontId)) {
+                    checkedIdx = i;
+                }
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle(t("🔤 무료 스티커 문자 폰트 선택", "🔤 無料スタンプ文字フォント選択", "🔤 Select Free Sticker Font"))
+                    .setSingleChoiceItems(items, checkedIdx, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            try {
+                                if (which >= 0 && which < listFonts.size()) {
+                                    StickerFontPreset picked = listFonts.get(which);
+                                    selectedStickerFontId = picked.id;
+                                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                                            .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
+                                            .apply();
+                                    refreshStickerFontSpinnerUi();
+                                    refreshPromptIfAuto();
+                                    saveLastPhrasesAndScenes();
+                                    Toast.makeText(MainActivity.this, "🔤 " + picked.label, Toast.LENGTH_SHORT).show();
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                            dialog.dismiss();
+                        }
+                    })
+                    .setNegativeButton(t("닫기", "閉じる", "Close"), null)
+                    .show();
+        } catch (Throwable ignored) {
         }
     }
 
@@ -6059,20 +6081,41 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void run() {
                 try {
+                    // Low-memory two-pass decode (inJustDecodeBounds + inSampleSize) to prevent OOM on 50MP / Fold / low-RAM phones
+                    BitmapFactory.Options bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    InputStream isBounds = getContentResolver().openInputStream(uri);
+                    if (isBounds == null) return;
+                    BitmapFactory.decodeStream(isBounds, null, bounds);
+                    isBounds.close();
+
+                    int maxDim = 1024;
+                    int sampleSize = 1;
+                    int rawMax = Math.max(bounds.outWidth, bounds.outHeight);
+                    while (rawMax / (sampleSize * 2) >= maxDim) {
+                        sampleSize *= 2;
+                    }
+
+                    BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                    decodeOpts.inSampleSize = sampleSize;
+                    decodeOpts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                     InputStream is = getContentResolver().openInputStream(uri);
                     if (is == null) return;
-                    Bitmap bmp = BitmapFactory.decodeStream(is);
+                    Bitmap bmp = BitmapFactory.decodeStream(is, null, decodeOpts);
                     is.close();
                     if (bmp == null) return;
 
-                    int maxDim = 1024;
                     int w = bmp.getWidth();
                     int h = bmp.getHeight();
                     if (Math.max(w, h) > maxDim) {
                         float scale = (float) maxDim / Math.max(w, h);
                         w = Math.round(w * scale);
                         h = Math.round(h * scale);
-                        bmp = Bitmap.createScaledBitmap(bmp, w, h, true);
+                        Bitmap scaled = Bitmap.createScaledBitmap(bmp, w, h, true);
+                        if (scaled != bmp) {
+                            bmp.recycle();
+                            bmp = scaled;
+                        }
                     }
                     ByteArrayOutputStream bos = new ByteArrayOutputStream();
                     bmp.compress(Bitmap.CompressFormat.JPEG, 92, bos);
@@ -6375,10 +6418,10 @@ public class MainActivity extends AppCompatActivity {
                         selectedSubjectMode = chosen.size() > 1 ? "all" : "single";
                         refreshSubjectModeUi();
                         refreshPromptIfAuto();
-                        applyEditedPhotoBitmap(composed, true,
-                                t("🎯 선택한 " + chosen.size() + "명이 적용되었습니다!",
-                                  "🎯 選択した" + chosen.size() + "人を適用しました！",
-                                  "🎯 Applied " + chosen.size() + " selected person(s)!"));
+                        applyEditedPhotoBitmap(composed, chosen.size() > 1,
+                                t("🎯 선택한 " + chosen.size() + "명의 얼굴이 적용되었습니다!",
+                                  "🎯 選択した" + chosen.size() + "人の顔を適用しました！",
+                                  "🎯 Applied " + chosen.size() + " selected face(s)!"));
                     }
                 })
                 .setNeutralButton(t("✂️ 직접 자르기", "✂️ 手動トリミング", "✂️ Manual Crop"), new DialogInterface.OnClickListener() {
@@ -6399,7 +6442,7 @@ public class MainActivity extends AppCompatActivity {
                     sel ? Color.parseColor("#2563EB") : COLOR_BORDER,
                     sel ? 2 : 1, 12));
             badges.get(i).setTextColor(sel ? Color.parseColor("#1D4ED8") : COLOR_TEXT_SUB);
-            badges.get(i).setText((sel ? "✅ " : "⬜ ") + t("인물 #" + (i + 1), "人物 #" + (i + 1), "Person #" + (i + 1)));
+            badges.get(i).setText((sel ? "✅ " : "⬜ ") + t("얼굴 #" + (i + 1), "顔 #" + (i + 1), "Face #" + (i + 1)));
         }
     }
 
