@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 25,
-  "latestVersionName": "6.5",
-  "releaseNotes": "• 🎯 얼굴 인식 기반 개별 인물 선택 도입 (ML Kit Face Detection — 여러 명이 가까이 붙어 있어도 얼굴 #1, #2, #3 각각 개별 선택 가능)\n• 🛠️ 삼성 폴더폰·저사양 기기 안정성 대폭 개선 (설정 폰트 선택 시 강제 종료 해결, 대용량 사진 메모리 10배 절감)",
+  "latestVersionCode": 26,
+  "latestVersionName": "7.0",
+  "releaseNotes": "• 🔤 실제 무료 TTF 폰트 12종 앱 내장 & 온디바이스 정밀 글자 합성 도입 (주아체·도현체·나눔손글씨 펜·검은고딕 / 일본어 4종 / 영어 4종 — 선택한 폰트 100% 정확 반영 & 글자 깨짐 0%)\n• ⚡ 결과 화면에서 API 추가 비용 없이 폰트만 즉시 바꿔보는 [🔤 폰트 즉시 변경(무료)] 버튼 추가",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }

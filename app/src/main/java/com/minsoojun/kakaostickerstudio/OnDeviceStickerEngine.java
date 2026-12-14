@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.util.Base64;
 
 import com.google.android.gms.tasks.Tasks;
@@ -1105,6 +1106,19 @@ public class OnDeviceStickerEngine {
             int cols,
             int rows,
             int stickerCount) throws Exception {
+        return sliceStickerSheet(sheetRgb, phrases, bgMode, stickerSize, usedModel, cols, rows, stickerCount, null);
+    }
+
+    public static SliceResult sliceStickerSheet(
+            Bitmap sheetRgb,
+            List<String> phrases,
+            String bgMode,
+            int stickerSize,
+            String usedModel,
+            int cols,
+            int rows,
+            int stickerCount,
+            Typeface captionTypeface) throws Exception {
 
         int safeCols = Math.max(1, cols);
         int safeRows = Math.max(1, rows);
@@ -1143,6 +1157,7 @@ public class OnDeviceStickerEngine {
 
         boolean transparent = "transparent".equalsIgnoreCase(bgMode);
         List<SlicedSticker> stickers = new ArrayList<>(safeCount);
+        List<Bitmap> renderedCellsForSheet = new ArrayList<>(safeCount);
 
         for (int r = 0; r < safeRows; r++) {
             for (int c = 0; c < safeCols; c++) {
@@ -1153,11 +1168,25 @@ public class OnDeviceStickerEngine {
                 int y0 = ySplits[r];
                 int y1 = Math.max(y0 + 1, ySplits[r + 1]);
 
-                Bitmap cell = Bitmap.createBitmap(cleaned, x0, y0, x1 - x0, y1 - y0);
-                Bitmap originalSticker = extractOriginalCell(cell, transparent);
-                Bitmap squareSticker = fitCellToSquare(cell, stickerSize, transparent);
-
                 String phrase = (phrases != null && idx < phrases.size()) ? phrases.get(idx) : ("sticker_" + (idx + 1));
+                Bitmap cell = Bitmap.createBitmap(cleaned, x0, y0, x1 - x0, y1 - y0);
+                Bitmap originalSticker;
+                Bitmap squareSticker;
+
+                if (captionTypeface != null) {
+                    // Real on-device TTF font rendering: place crisp character in bottom 72% + actual TTF caption in top 28%
+                    Bitmap charOnly = extractOriginalCell(cell, transparent);
+                    int origDim = Math.max(360, Math.min(512, Math.max(charOnly.getWidth(), charOnly.getHeight())));
+                    originalSticker = composeStickerWithCaption(charOnly, phrase, captionTypeface, origDim, transparent, idx);
+                    squareSticker = (stickerSize == origDim)
+                            ? originalSticker
+                            : Bitmap.createScaledBitmap(originalSticker, stickerSize, stickerSize, true);
+                    renderedCellsForSheet.add(originalSticker);
+                } else {
+                    originalSticker = extractOriginalCell(cell, transparent);
+                    squareSticker = fitCellToSquare(cell, stickerSize, transparent);
+                }
+
                 String safePhrase = sanitizeFilename(phrase);
                 String fname = String.format("%02d_%s.png", idx + 1, safePhrase);
                 byte[] sBytes = bitmapToPngBytes(squareSticker);
@@ -1168,7 +1197,12 @@ public class OnDeviceStickerEngine {
             }
         }
 
-        Bitmap processedSheet = transparent ? removeOuterWhiteToTransparent(cleaned, 240) : cleaned;
+        Bitmap processedSheet;
+        if (captionTypeface != null && !renderedCellsForSheet.isEmpty()) {
+            processedSheet = composeGridPreviewSheet(renderedCellsForSheet, safeCols, safeRows, transparent);
+        } else {
+            processedSheet = transparent ? removeOuterWhiteToTransparent(cleaned, 240) : cleaned;
+        }
         Bitmap dispSheet = processedSheet;
         if (stickerSize <= 120 && safeCount >= 6) {
             int dw = Math.max(1, Math.round(processedSheet.getWidth() * 0.45f));
@@ -1189,6 +1223,163 @@ public class OnDeviceStickerEngine {
                 stickerSize,
                 usedModel != null ? usedModel : "gemini-nano-banana-3"
         );
+    }
+
+    private static final int[] CAPTION_PALETTE = new int[]{
+            Color.parseColor("#1E293B"), // Deep Charcoal
+            Color.parseColor("#DC2626"), // Cheerful Red
+            Color.parseColor("#2563EB"), // Royal Blue
+            Color.parseColor("#D97706"), // Warm Amber
+            Color.parseColor("#7C3AED"), // Vivid Purple
+            Color.parseColor("#059669")  // Fresh Emerald
+    };
+
+    private static Bitmap composeStickerWithCaption(
+            Bitmap charBitmap,
+            String phrase,
+            Typeface tf,
+            int size,
+            boolean transparent,
+            int colorIdx) {
+        Bitmap out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        if (!transparent) {
+            canvas.drawColor(Color.WHITE);
+        }
+
+        float topBandH = size * 0.27f;
+        float margin = size * 0.04f;
+        float charTop = topBandH + size * 0.01f;
+        float charAvailW = size - margin * 2f;
+        float charAvailH = size - charTop - margin;
+
+        if (charBitmap != null && charBitmap.getWidth() > 0 && charBitmap.getHeight() > 0) {
+            float scale = Math.min(charAvailW / charBitmap.getWidth(), charAvailH / charBitmap.getHeight());
+            int dw = Math.max(1, Math.round(charBitmap.getWidth() * scale));
+            int dh = Math.max(1, Math.round(charBitmap.getHeight() * scale));
+            int dx = Math.round((size - dw) / 2f);
+            int dy = Math.round(charTop + (charAvailH - dh) / 2f);
+            Paint imgPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            canvas.drawBitmap(charBitmap, null, new Rect(dx, dy, dx + dw, dy + dh), imgPaint);
+        }
+
+        if (phrase != null && !phrase.trim().isEmpty()) {
+            int fillColor = CAPTION_PALETTE[Math.abs(colorIdx) % CAPTION_PALETTE.length];
+            drawStyledStickerCaption(canvas, phrase.trim(), tf, size, margin * 0.5f, topBandH, fillColor);
+        }
+        return out;
+    }
+
+    private static void drawStyledStickerCaption(
+            Canvas canvas,
+            String text,
+            Typeface tf,
+            float canvasW,
+            float topY,
+            float bandH,
+            int fillColor) {
+        float maxW = canvasW * 0.90f;
+        Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fillPaint.setTypeface(tf);
+        fillPaint.setTextAlign(Paint.Align.CENTER);
+        fillPaint.setColor(fillColor);
+
+        // Split into 2 lines if long
+        List<String> lines = splitCaptionLines(text);
+        float textSize = (lines.size() > 1) ? (bandH * 0.44f) : (bandH * 0.62f);
+        fillPaint.setTextSize(textSize);
+
+        // Shrink text size until widest line fits within maxW
+        for (int attempt = 0; attempt < 25; attempt++) {
+            float widest = 0f;
+            for (String ln : lines) {
+                widest = Math.max(widest, fillPaint.measureText(ln));
+            }
+            if (widest <= maxW || textSize <= canvasW * 0.055f) break;
+            textSize *= 0.92f;
+            fillPaint.setTextSize(textSize);
+        }
+
+        // Outer white die-cut sticker halo
+        Paint outerWhite = new Paint(fillPaint);
+        outerWhite.setStyle(Paint.Style.STROKE);
+        outerWhite.setStrokeJoin(Paint.Join.ROUND);
+        outerWhite.setStrokeCap(Paint.Cap.ROUND);
+        outerWhite.setStrokeWidth(Math.max(6f, textSize * 0.24f));
+        outerWhite.setColor(Color.WHITE);
+
+        // Crisp dark contrast outline
+        Paint innerOutline = new Paint(fillPaint);
+        innerOutline.setStyle(Paint.Style.STROKE);
+        innerOutline.setStrokeJoin(Paint.Join.ROUND);
+        innerOutline.setStrokeCap(Paint.Cap.ROUND);
+        innerOutline.setStrokeWidth(Math.max(2.5f, textSize * 0.09f));
+        innerOutline.setColor(Color.parseColor("#0F172A"));
+
+        Paint.FontMetrics fm = fillPaint.getFontMetrics();
+        float lineH = (fm.descent - fm.ascent) * 1.04f;
+        float totalH = lineH * lines.size();
+        float startY = topY + (bandH - totalH) / 2f - fm.ascent;
+        float cx = canvasW / 2f;
+
+        for (int i = 0; i < lines.size(); i++) {
+            float y = startY + i * lineH;
+            String ln = lines.get(i);
+            canvas.drawText(ln, cx, y, outerWhite);
+            canvas.drawText(ln, cx, y, innerOutline);
+            canvas.drawText(ln, cx, y, fillPaint);
+        }
+    }
+
+    private static List<String> splitCaptionLines(String text) {
+        List<String> lines = new ArrayList<>();
+        if (text.length() <= 8) {
+            lines.add(text);
+            return lines;
+        }
+        int mid = text.length() / 2;
+        int bestSpace = -1;
+        int bestDist = Integer.MAX_VALUE;
+        for (int i = 1; i < text.length() - 1; i++) {
+            if (text.charAt(i) == ' ') {
+                int d = Math.abs(i - mid);
+                if (d < bestDist) {
+                    bestDist = d;
+                    bestSpace = i;
+                }
+            }
+        }
+        if (bestSpace > 0) {
+            lines.add(text.substring(0, bestSpace).trim());
+            lines.add(text.substring(bestSpace + 1).trim());
+        } else if (text.length() > 10) {
+            lines.add(text.substring(0, mid));
+            lines.add(text.substring(mid));
+        } else {
+            lines.add(text);
+        }
+        return lines;
+    }
+
+    private static Bitmap composeGridPreviewSheet(List<Bitmap> cells, int cols, int rows, boolean transparent) {
+        int cellDim = 320;
+        int gap = 16;
+        int outW = cols * cellDim + (cols + 1) * gap;
+        int outH = rows * cellDim + (rows + 1) * gap;
+        Bitmap sheet = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        if (!transparent) {
+            canvas.drawColor(Color.WHITE);
+        }
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        for (int i = 0; i < cells.size(); i++) {
+            int r = i / cols;
+            int c = i % cols;
+            int x = gap + c * (cellDim + gap);
+            int y = gap + r * (cellDim + gap);
+            canvas.drawBitmap(cells.get(i), null, new Rect(x, y, x + cellDim, y + cellDim), paint);
+        }
+        return sheet;
     }
 
     private static Bitmap cleanOuterBorders(Bitmap src) {

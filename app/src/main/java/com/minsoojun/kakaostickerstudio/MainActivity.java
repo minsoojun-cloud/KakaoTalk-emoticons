@@ -437,69 +437,47 @@ public class MainActivity extends AppCompatActivity {
     private static class StickerFontPreset {
         final String id;
         final String label;
+        final String assetFileName; // null = AI draws text; non-null = real TTF rendered on-device!
         final String promptInstruction;
 
-        StickerFontPreset(String id, String label, String promptInstruction) {
+        StickerFontPreset(String id, String label, String assetFileName, String promptInstruction) {
             this.id = id;
             this.label = label;
+            this.assetFileName = assetFileName;
             this.promptInstruction = promptInstruction;
         }
     }
 
     private static final List<StickerFontPreset> KO_FREE_FONTS = Arrays.asList(
-            new StickerFontPreset("default", "기본 추천 (둥근 한글 손글씨/고딕)",
-                    "글씨는 굵고 가독성 높은 둥근 한글 손글씨/고딕 폰트 스타일로 정확하고 또렷하게 써줘."),
-            new StickerFontPreset("bm_jua", "배달의민족 주아체 (BM JUA · 무료)",
-                    "글씨는 무료 폰트 '배달의민족 주아체(BM JUA)'처럼 동글동글하고 친근하며 통통한 붓글씨 느낌의 굵은 한글 폰트 스타일로 또렷하게 써줘."),
-            new StickerFontPreset("bm_dohyeon", "배달의민족 도현체 (BM DOHYEON · 무료)",
-                    "글씨는 무료 폰트 '배달의민족 도현체(BM DOHYEON)'처럼 굵고 각이 살아있는 힘찬 레트로 한글 타이틀 폰트 스타일로 선명하게 써줘."),
-            new StickerFontPreset("nanum_pen", "나눔손글씨 펜 (Nanum Pen · 무료)",
-                    "글씨는 무료 폰트 '나눔손글씨 펜(Nanum Pen Script)'처럼 자연스럽고 감성적인 굵은 펜 손글씨 한글 스타일로 읽기 쉽게 써줘."),
-            new StickerFontPreset("nanum_gothic", "나눔고딕 ExtraBold (Nanum Gothic · 무료)",
-                    "글씨는 무료 폰트 '나눔고딕 ExtraBold'처럼 깔끔하고 정돈된 굵은 현대적 한글 고딕 폰트 스타일로 정확하게 써줘."),
-            new StickerFontPreset("jalnan", "여기어때 잘난체 (Jalnan · 무료)",
-                    "글씨는 무료 폰트 '여기어때 잘난체(Jalnan)'처럼 두껍고 통통 튀는 유쾌한 팝아트 한글 타이틀 폰트 스타일로 강렬하고 또렷하게 써줘."),
-            new StickerFontPreset("cookierun", "쿠키런체 (CookieRun · 무료)",
-                    "글씨는 무료 폰트 '쿠키런체(CookieRun Bold)'처럼 아기자기하고 발랄한 곡선미의 귀여운 캐릭터 한글 폰트 스타일로 또렷하게 써줘.")
+            new StickerFontPreset("bm_jua", "배달의민족 주아체 (BM JUA · 실제 TTF 적용)", "fonts/Jua-Regular.ttf", ""),
+            new StickerFontPreset("bm_dohyeon", "배달의민족 도현체 (BM DOHYEON · 실제 TTF 적용)", "fonts/DoHyeon-Regular.ttf", ""),
+            new StickerFontPreset("nanum_pen", "나눔손글씨 펜 (Nanum Pen · 실제 TTF 적용)", "fonts/NanumPenScript-Regular.ttf", ""),
+            new StickerFontPreset("black_han_sans", "검은고딕 (Black Han Sans · 실제 TTF 적용)", "fonts/BlackHanSans-Regular.ttf", ""),
+            new StickerFontPreset("ai_auto", "🤖 AI 자동 손글씨 (AI가 직접 글자 그리기)", null,
+                    "글씨는 굵고 가독성 높은 둥근 한글 손글씨/고딕 폰트 스타일로 정확하고 또렷하게 써줘.")
     );
 
     private static final List<StickerFontPreset> JA_FREE_FONTS = Arrays.asList(
-            new StickerFontPreset("default", "標準おすすめ (丸ゴシック・手書き風)",
-                    "文字は太くて読みやすい丸ゴシック・手書き風の日本語フォントで、キャラクターの頭上に正確かつ鮮明に配置してください。"),
-            new StickerFontPreset("mplus_rounded", "M PLUS Rounded 1c Bold (無料丸ゴシック)",
-                    "文字は無料フォント「M PLUS Rounded 1c Bold」のように丸みがあって優しく読みやすい太字の丸ゴシック日本語フォントで鮮明に描いてください。"),
-            new StickerFontPreset("yusei_magic", "Yusei Magic (無料マジック手書き)",
-                    "文字は無料フォント「Yusei Magic」のように油性マジックで書いたような元気でポップな太字手書き日本語フォントで鮮明に描いてください。"),
-            new StickerFontPreset("hachi_maru_pop", "Hachi Maru Pop (無料ゆるかわ手書き)",
-                    "文字は無料フォント「Hachi Maru Pop」のように丸く可愛らしいゆるかわポップ手書き日本語フォントで読みやすく描いてください。"),
-            new StickerFontPreset("dela_gothic", "Dela Gothic One (無料極太インパクト)",
-                    "文字は無料フォント「Dela Gothic One」のように超極太でインパクト抜群のコミック風日本語ディスプレイフォントでくっきり描いてください。"),
-            new StickerFontPreset("zen_maru", "Zen Maru Gothic Bold (無料上品丸ゴシック)",
-                    "文字は無料フォント「Zen Maru Gothic Bold」のようにすっきりと上品で視認性の高い丸ゴシック日本語フォントで正確に描いてください。"),
-            new StickerFontPreset("kiwi_maru", "Kiwi Maru (無料丸み手書き風)",
-                    "文字は無料フォント「Kiwi Maru」のように親しみやすく温かみのある丸み手書き風日本語フォントで読みやすく描いてください。")
+            new StickerFontPreset("yusei_magic", "Yusei Magic (油性マジック手書き · 実TTF適用)", "fonts/YuseiMagic-Regular.ttf", ""),
+            new StickerFontPreset("hachi_maru_pop", "Hachi Maru Pop (ゆるかわ手書き · 実TTF適用)", "fonts/HachiMaruPop-Regular.ttf", ""),
+            new StickerFontPreset("dela_gothic", "Dela Gothic One (極太インパクト · 実TTF適用)", "fonts/DelaGothicOne-Regular.ttf", ""),
+            new StickerFontPreset("kiwi_maru", "Kiwi Maru (やさしい丸文字 · 実TTF適用)", "fonts/KiwiMaru-Medium.ttf", ""),
+            new StickerFontPreset("ai_auto", "🤖 AI自動手書き（AIが文字を直接描画）", null,
+                    "文字は太くて読みやすい丸ゴシック・手書き風の日本語フォントで、キャラクターの頭上に正確かつ鮮明に配置してください。")
     );
 
     private static final List<StickerFontPreset> EN_FREE_FONTS = Arrays.asList(
-            new StickerFontPreset("default", "Default Recommended (Bold Rounded Comic)",
-                    "Write the English text in bold, cute, rounded comic lettering with high legibility above each character."),
-            new StickerFontPreset("fredoka", "Fredoka Bold (Free Google Font · Rounded)",
-                    "Write the English text in the style of the free font 'Fredoka Bold': playful, chunky, ultra-legible rounded sticker display lettering."),
-            new StickerFontPreset("bangers", "Bangers (Free Google Font · Comic Pop)",
-                    "Write the English text in the style of the free font 'Bangers': energetic, punchy comic-book pop-art uppercase lettering."),
-            new StickerFontPreset("patrick_hand", "Patrick Hand (Free Google Font · Marker)",
-                    "Write the English text in the style of the free font 'Patrick Hand': friendly, bold, casual hand-printed marker lettering."),
-            new StickerFontPreset("baloo2", "Baloo 2 ExtraBold (Free Google Font · Bubbly)",
-                    "Write the English text in the style of the free font 'Baloo 2 ExtraBold': cute, bubbly, thick rounded display lettering."),
-            new StickerFontPreset("montserrat", "Montserrat Black (Free Google Font · Modern)",
-                    "Write the English text in the style of the free font 'Montserrat Black': clean, geometric, ultra-bold modern sans-serif lettering."),
-            new StickerFontPreset("caveat_brush", "Caveat Brush (Free Google Font · Brush)",
-                    "Write the English text in the style of the free font 'Caveat Brush': expressive, bold handwritten brush-pen lettering.")
+            new StickerFontPreset("lilita_one", "Lilita One (Chunky Rounded · Real TTF)", "fonts/LilitaOne-Regular.ttf", ""),
+            new StickerFontPreset("bangers", "Bangers (Comic Book Pop · Real TTF)", "fonts/Bangers-Regular.ttf", ""),
+            new StickerFontPreset("patrick_hand", "Patrick Hand (Marker Script · Real TTF)", "fonts/PatrickHand-Regular.ttf", ""),
+            new StickerFontPreset("caveat_brush", "Caveat Brush (Brush Lettering · Real TTF)", "fonts/CaveatBrush-Regular.ttf", ""),
+            new StickerFontPreset("ai_auto", "🤖 AI Auto Lettering (AI draws text)", null,
+                    "Write the English text in bold, cute, rounded comic lettering with high legibility above each character.")
     );
 
     private Button stickerFontPickerBtn;
     private TextView stickerFontLangHintTv;
-    private String selectedStickerFontId = "default";
+    private String selectedStickerFontId = "bm_jua";
 
     private final List<String> activeImageModelIds = new ArrayList<>(Arrays.asList(MODEL_IDS));
     private final List<String> activeImageModelLabels = new ArrayList<>(Arrays.asList(MODEL_LABELS));
@@ -911,9 +889,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v6.5 (얼굴 선택 · 저메모리 최적화)",
-                "ステップウィザード · v6.5 (顔選択・省メモリ最適化)",
-                "Step Wizard · v6.5 (Face Picker · Low-RAM Optimized)"
+                "단계별 탭 마법사 · v7.0 (실제 무료 TTF 폰트 적용)",
+                "ステップウィザード · v7.0 (実TTF無料フォント適用)",
+                "Step Wizard · v7.0 (Real Free TTF Fonts)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);
@@ -3557,6 +3535,29 @@ public class MainActivity extends AppCompatActivity {
         switchBgRow.addView(swTransBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
         resultContentCard.addView(switchBgRow, sbrLp);
 
+        // Instant Offline Real TTF Font Switcher on Result Screen (0 API cost!)
+        Button switchFontOfflineBtn = new Button(this);
+        switchFontOfflineBtn.setText(t(
+                "🔤 스티커 폰트 즉시 변경 (무료 · API 재호출 없음)",
+                "🔤 スタンプフォント即時変更（無料・再生成なし）",
+                "🔤 Switch Sticker Font Instantly (Free · Offline)"
+        ));
+        switchFontOfflineBtn.setAllCaps(false);
+        setScaledSp(switchFontOfflineBtn, 12f);
+        switchFontOfflineBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        switchFontOfflineBtn.setTextColor(Color.parseColor("#1E3A8A"));
+        switchFontOfflineBtn.setBackground(roundedBox(Color.parseColor("#EFF6FF"), Color.parseColor("#93C5FD"), 1, 10));
+        switchFontOfflineBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openStickerFontPickerDialog(true);
+            }
+        });
+        LinearLayout.LayoutParams sfoLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        sfoLp.topMargin = dp(8);
+        resultContentCard.addView(switchFontOfflineBtn, sfoLp);
+
         // 3x5 Sheet Preview (tappable for full original sheet view)
         sheetPreviewContainer = new FrameLayout(this);
         sheetPreviewContainer.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -4480,7 +4481,23 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private Typeface loadSelectedStickerTypeface() {
+        try {
+            StickerFontPreset preset = getSelectedStickerFontPreset();
+            if (preset.assetFileName == null || preset.assetFileName.isEmpty()) {
+                return null; // AI auto-drawn text mode
+            }
+            return Typeface.createFromAsset(getAssets(), preset.assetFileName);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private void openStickerFontPickerDialog() {
+        openStickerFontPickerDialog(false);
+    }
+
+    private void openStickerFontPickerDialog(final boolean reprocessResultImmediately) {
         if (isFinishing() || isDestroyed()) return;
         try {
             final List<StickerFontPreset> listFonts = getFreeFontsForLanguage(selectedLanguageId);
@@ -4508,6 +4525,9 @@ public class MainActivity extends AppCompatActivity {
                                     refreshPromptIfAuto();
                                     saveLastPhrasesAndScenes();
                                     Toast.makeText(MainActivity.this, "🔤 " + picked.label, Toast.LENGTH_SHORT).show();
+                                    if (reprocessResultImmediately && lastRawSheetBitmap != null) {
+                                        reprocessBgOffline(selectedBgMode);
+                                    }
                                 }
                             } catch (Throwable ignored) {
                             }
@@ -4598,19 +4618,34 @@ public class MainActivity extends AppCompatActivity {
                 ? "첨부한 사진 속 인물의 실제 사진 얼굴을 그대로 살려 '실사 처럼' 스타일의 메신저 이모티콘 " + n + "종 시트를 제작해줘.\n"
                 : "첨부한 사진 속 인물을 참고해 " + mood.label + " 분위기의 2D 메신저 스타일 이모티콘 " + n + "종 시트를 제작해줘.\n";
 
+        StickerFontPreset fontPreset = getSelectedStickerFontPreset();
+        boolean useRealTtfOverlay = (fontPreset.assetFileName != null && !fontPreset.assetFileName.isEmpty());
+
+        String textRules;
+        if (useRealTtfOverlay) {
+            textRules = "3. [절대 엄수 - 글자 없이 캐릭터만 그리기 (STRICTLY NO TEXT)]: 이미지 안에 어떤 한글·일본어·영어 글자, 숫자, 말풍선 텍스트도 절대 그리지 마세요! 텍스트는 앱이 실제 TTF 폰트로 별도 합성합니다.\n"
+                    + "4. 각 칸의 상단 25%는 순수 흰색(#FFFFFF) 여백으로 비워두고, 캐릭터와 소품·이펙트는 각 칸의 중앙~하단 75%에 크고 선명하게 배치해줘.\n";
+        } else {
+            textRules = "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
+                    + "4. " + fontPreset.promptInstruction + "\n";
+        }
+
+        String textListSection = useRealTtfOverlay
+                ? "[각 칸의 감정·상황·포즈 구성 (총 " + n + "개 — 문구는 그리지 말고 해당 감정의 표정과 포즈만 생생하게 표현)]\n"
+                : "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
+                + "[" + cols + "열 x " + rows + "행 문구 및 상황·소품 구성 (총 " + n + "개, 중복 없이 정확히 아래 순서대로 배치)]\n";
+
         return introLine
                 + moodDesc + "\n\n"
                 + "[필수 레이아웃 규칙 - 절대 엄수]\n"
                 + "1. 배경은 순수 흰색(#FFFFFF)으로 하고, 격자 선 없이 충분한 흰색 여백을 두어 미니멀한 메신저 스티커 미리보기 레이아웃으로 구성해줘.\n"
                 + layoutRule2
-                + "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
-                + "4. " + getSelectedStickerFontPreset().promptInstruction + "\n"
+                + textRules
                 + characterRule
                 + "6. 표정과 손동작은 크고 과장되게 표현하고, 하트·별·눈물·땀방울·충격선·불꽃·폭죽 같은 귀여운 효과를 넣어 감정이 한눈에 보이게 해줘.\n\n"
-                + "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
-                + "[" + cols + "열 x " + rows + "행 문구 및 상황·소품 구성 (총 " + n + "개, 중복 없이 정확히 아래 순서대로 배치)]\n"
+                + textListSection
                 + rowsSb + "\n\n"
-                + "각 문구에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 메신저 이모티콘 시트 느낌으로 완성해줘.";
+                + "각 칸에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 메신저 이모티콘 시트 느낌으로 완성해줘.";
     }
 
     private void loadInitialFontScaleOnly() {
@@ -5520,9 +5555,10 @@ public class MainActivity extends AppCompatActivity {
                             t("스마트폰 내부에서 분할, 배경 처리 및 ZIP 압축을 수행 중입니다.",
                               "端末内で切り抜き・背景処理・ZIP圧縮を行っています。",
                               "Slicing, processing background, and zipping on your device."));
+                    final Typeface captionTf = loadSelectedStickerTypeface();
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
                             sheetPair.bitmap, phrases, bgMode, stickerSize, sheetPair.model,
-                            gridDims[0], gridDims[1], stickerCount);
+                            gridDims[0], gridDims[1], stickerCount, captionTf);
 
                     lastRawSheetBitmap = sheetPair.bitmap;
                     lastPhrases = phrases;
@@ -5581,9 +5617,10 @@ public class MainActivity extends AppCompatActivity {
             public void run() {
                 try {
                     int[] dims = OnDeviceStickerEngine.getGridDimensions(lastStickerCount);
+                    final Typeface captionTf = loadSelectedStickerTypeface();
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
                             lastRawSheetBitmap, lastPhrases, newBgMode, selectedStickerSize, lastUsedModel,
-                            dims[0], dims[1], lastStickerCount);
+                            dims[0], dims[1], lastStickerCount, captionTf);
                     lastSliceResult = sr;
                     final String zipName = "ai_stickers_" + lastStickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
                     runOnUiThread(new Runnable() {
