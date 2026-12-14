@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 22,
-  "latestVersionName": "6.2",
-  "releaseNotes": "• 🌐 앱 전체 화면 100% 다국어 완전 지원 (한국어 / 日本語 / English 자동 전환)\n• 🪄 AI 자유 분위기 요청 기능 추가 (원하는 분위기를 입력하면 문구 + 포즈 프롬프트를 한 번에 자동 작성)",
+  "latestVersionCode": 23,
+  "latestVersionName": "6.3",
+  "releaseNotes": "• 💾 직전 입력한 문구·포즈·분위기·최종 프롬프트 자동 유지 및 복원 강화\n• 📂 이름 지정 프롬프트 세트 저장/불러오기(문구+포즈+분위기+최종 프롬프트+폰트 통합 저장)\n• 🔤 설정 화면에 언어별 무료 스티커 문자 폰트 선택 기능 추가 (한국어/일본어/영어 무료 폰트 각 7종)",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }

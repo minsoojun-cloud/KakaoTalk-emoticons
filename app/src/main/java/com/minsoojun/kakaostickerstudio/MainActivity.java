@@ -114,6 +114,15 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_DEFAULT_SIZE = "default_sticker_size";
     private static final String KEY_LAST_PHRASES_JSON = "last_phrases_json";
     private static final String KEY_LAST_SCENES_JSON = "last_scenes_json";
+    private static final String KEY_LAST_MASTER_PROMPT = "last_master_prompt";
+    private static final String KEY_LAST_AUTO_PROMPT = "last_auto_prompt_checked";
+    private static final String KEY_LAST_VIBE_TEXT = "last_ai_vibe_text";
+    private static final String KEY_LAST_CUSTOM_MOOD = "last_custom_mood_text";
+    private static final String KEY_LAST_THEME_ID = "last_theme_id";
+    private static final String KEY_LAST_MOOD_ID = "last_mood_id";
+    private static final String KEY_LAST_SUBJECT_MODE = "last_subject_mode";
+    private static final String KEY_LAST_LANG_ID = "last_sticker_lang_id";
+    private static final String KEY_STICKER_FONT_PREFIX = "sticker_font_id_";
     private static final String KEY_SAVED_PRESETS_JSON = "saved_sticker_presets_json";
     private static final String KEY_LAST_STICKER_COUNT = "last_sticker_count";
     private static final String KEY_LAST_RUN_USD = "last_run_cost_usd";
@@ -425,6 +434,76 @@ public class MainActivity extends AppCompatActivity {
             "🔄 gemini-2.5-flash (호환용)"
     };
 
+    private static class StickerFontPreset {
+        final String id;
+        final String label;
+        final String promptInstruction;
+
+        StickerFontPreset(String id, String label, String promptInstruction) {
+            this.id = id;
+            this.label = label;
+            this.promptInstruction = promptInstruction;
+        }
+    }
+
+    private static final List<StickerFontPreset> KO_FREE_FONTS = Arrays.asList(
+            new StickerFontPreset("default", "기본 추천 (둥근 한글 손글씨/고딕)",
+                    "글씨는 굵고 가독성 높은 둥근 한글 손글씨/고딕 폰트 스타일로 정확하고 또렷하게 써줘."),
+            new StickerFontPreset("bm_jua", "배달의민족 주아체 (BM JUA · 무료)",
+                    "글씨는 무료 폰트 '배달의민족 주아체(BM JUA)'처럼 동글동글하고 친근하며 통통한 붓글씨 느낌의 굵은 한글 폰트 스타일로 또렷하게 써줘."),
+            new StickerFontPreset("bm_dohyeon", "배달의민족 도현체 (BM DOHYEON · 무료)",
+                    "글씨는 무료 폰트 '배달의민족 도현체(BM DOHYEON)'처럼 굵고 각이 살아있는 힘찬 레트로 한글 타이틀 폰트 스타일로 선명하게 써줘."),
+            new StickerFontPreset("nanum_pen", "나눔손글씨 펜 (Nanum Pen · 무료)",
+                    "글씨는 무료 폰트 '나눔손글씨 펜(Nanum Pen Script)'처럼 자연스럽고 감성적인 굵은 펜 손글씨 한글 스타일로 읽기 쉽게 써줘."),
+            new StickerFontPreset("nanum_gothic", "나눔고딕 ExtraBold (Nanum Gothic · 무료)",
+                    "글씨는 무료 폰트 '나눔고딕 ExtraBold'처럼 깔끔하고 정돈된 굵은 현대적 한글 고딕 폰트 스타일로 정확하게 써줘."),
+            new StickerFontPreset("jalnan", "여기어때 잘난체 (Jalnan · 무료)",
+                    "글씨는 무료 폰트 '여기어때 잘난체(Jalnan)'처럼 두껍고 통통 튀는 유쾌한 팝아트 한글 타이틀 폰트 스타일로 강렬하고 또렷하게 써줘."),
+            new StickerFontPreset("cookierun", "쿠키런체 (CookieRun · 무료)",
+                    "글씨는 무료 폰트 '쿠키런체(CookieRun Bold)'처럼 아기자기하고 발랄한 곡선미의 귀여운 캐릭터 한글 폰트 스타일로 또렷하게 써줘.")
+    );
+
+    private static final List<StickerFontPreset> JA_FREE_FONTS = Arrays.asList(
+            new StickerFontPreset("default", "標準おすすめ (丸ゴシック・手書き風)",
+                    "文字は太くて読みやすい丸ゴシック・手書き風の日本語フォントで、キャラクターの頭上に正確かつ鮮明に配置してください。"),
+            new StickerFontPreset("mplus_rounded", "M PLUS Rounded 1c Bold (無料丸ゴシック)",
+                    "文字は無料フォント「M PLUS Rounded 1c Bold」のように丸みがあって優しく読みやすい太字の丸ゴシック日本語フォントで鮮明に描いてください。"),
+            new StickerFontPreset("yusei_magic", "Yusei Magic (無料マジック手書き)",
+                    "文字は無料フォント「Yusei Magic」のように油性マジックで書いたような元気でポップな太字手書き日本語フォントで鮮明に描いてください。"),
+            new StickerFontPreset("hachi_maru_pop", "Hachi Maru Pop (無料ゆるかわ手書き)",
+                    "文字は無料フォント「Hachi Maru Pop」のように丸く可愛らしいゆるかわポップ手書き日本語フォントで読みやすく描いてください。"),
+            new StickerFontPreset("dela_gothic", "Dela Gothic One (無料極太インパクト)",
+                    "文字は無料フォント「Dela Gothic One」のように超極太でインパクト抜群のコミック風日本語ディスプレイフォントでくっきり描いてください。"),
+            new StickerFontPreset("zen_maru", "Zen Maru Gothic Bold (無料上品丸ゴシック)",
+                    "文字は無料フォント「Zen Maru Gothic Bold」のようにすっきりと上品で視認性の高い丸ゴシック日本語フォントで正確に描いてください。"),
+            new StickerFontPreset("kiwi_maru", "Kiwi Maru (無料丸み手書き風)",
+                    "文字は無料フォント「Kiwi Maru」のように親しみやすく温かみのある丸み手書き風日本語フォントで読みやすく描いてください。")
+    );
+
+    private static final List<StickerFontPreset> EN_FREE_FONTS = Arrays.asList(
+            new StickerFontPreset("default", "Default Recommended (Bold Rounded Comic)",
+                    "Write the English text in bold, cute, rounded comic lettering with high legibility above each character."),
+            new StickerFontPreset("fredoka", "Fredoka Bold (Free Google Font · Rounded)",
+                    "Write the English text in the style of the free font 'Fredoka Bold': playful, chunky, ultra-legible rounded sticker display lettering."),
+            new StickerFontPreset("bangers", "Bangers (Free Google Font · Comic Pop)",
+                    "Write the English text in the style of the free font 'Bangers': energetic, punchy comic-book pop-art uppercase lettering."),
+            new StickerFontPreset("patrick_hand", "Patrick Hand (Free Google Font · Marker)",
+                    "Write the English text in the style of the free font 'Patrick Hand': friendly, bold, casual hand-printed marker lettering."),
+            new StickerFontPreset("baloo2", "Baloo 2 ExtraBold (Free Google Font · Bubbly)",
+                    "Write the English text in the style of the free font 'Baloo 2 ExtraBold': cute, bubbly, thick rounded display lettering."),
+            new StickerFontPreset("montserrat", "Montserrat Black (Free Google Font · Modern)",
+                    "Write the English text in the style of the free font 'Montserrat Black': clean, geometric, ultra-bold modern sans-serif lettering."),
+            new StickerFontPreset("caveat_brush", "Caveat Brush (Free Google Font · Brush)",
+                    "Write the English text in the style of the free font 'Caveat Brush': expressive, bold handwritten brush-pen lettering.")
+    );
+
+    private Spinner stickerFontSpinner;
+    private TextView stickerFontLangHintTv;
+    private ArrayAdapter<String> stickerFontAdapter;
+    private final List<String> activeStickerFontLabels = new ArrayList<>();
+    private String selectedStickerFontId = "default";
+    private boolean isUpdatingFontSpinnerProgrammatically = false;
+
     private final List<String> activeImageModelIds = new ArrayList<>(Arrays.asList(MODEL_IDS));
     private final List<String> activeImageModelLabels = new ArrayList<>(Arrays.asList(MODEL_LABELS));
     private final List<String> activeTextModelIds = new ArrayList<>(Arrays.asList(TEXT_MODEL_IDS));
@@ -678,11 +757,18 @@ public class MainActivity extends AppCompatActivity {
         updateApiMissingBanner();
         setupUsageBillingListener();
         refreshBillingSummaryUi();
+        refreshStickerFontSpinnerUi();
         switchToTab(TAB_PHOTO);
         requestInitialPermissionsIfNeeded();
         checkForAppUpdate(false);
         refreshLiveModelsSilentlyIfKeySaved();
         initCoffeeBilling();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        saveLastPhrasesAndScenes();
     }
 
     @Override
@@ -820,9 +906,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v6.2 (ML Kit 무료 배경 제거)",
-                "ステップウィザード · v6.2 (ML Kit 無料背景透過)",
-                "Step Wizard · v6.2 (Free On-Device ML Kit)"
+                "단계별 탭 마법사 · v6.3 (ML Kit 무료 배경 제거)",
+                "ステップウィザード · v6.3 (ML Kit 無料背景透過)",
+                "Step Wizard · v6.3 (Free On-Device ML Kit)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);
@@ -1559,6 +1645,48 @@ public class MainActivity extends AppCompatActivity {
         fontCard.addView(fontGrid, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         list.addView(fontCard, cardMarginParams());
+
+        // Settings Card 2-B: Free Sticker Caption Font Selector (언어별 무료 폰트 선택)
+        LinearLayout stickerFontCard = createSectionCard("#FFFFFF", "#E5E8EB");
+        stickerFontCard.addView(createSectionHeader("🔤",
+                t("스티커 문자 무료 폰트 설정", "スタンプ文字の無料フォント設定", "Sticker Caption Free Font"),
+                t("언어별 무료 폰트", "言語別無料フォント", "Free Fonts")));
+
+        stickerFontLangHintTv = new TextView(this);
+        setScaledSp(stickerFontLangHintTv, 11.5f);
+        stickerFontLangHintTv.setTextColor(COLOR_TEXT_SUB);
+        LinearLayout.LayoutParams sfhLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        sfhLp.bottomMargin = dp(8);
+        stickerFontCard.addView(stickerFontLangHintTv, sfhLp);
+
+        stickerFontSpinner = new Spinner(this);
+        stickerFontAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, activeStickerFontLabels);
+        stickerFontSpinner.setAdapter(stickerFontAdapter);
+        stickerFontSpinner.setBackground(roundedBox(Color.WHITE, COLOR_BORDER, 1, 10));
+        stickerFontSpinner.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (isUpdatingFontSpinnerProgrammatically) return;
+                List<StickerFontPreset> listFonts = getFreeFontsForLanguage(selectedLanguageId);
+                if (position >= 0 && position < listFonts.size()) {
+                    selectedStickerFontId = listFonts.get(position).id;
+                    getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                            .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
+                            .apply();
+                    refreshPromptIfAuto();
+                    saveLastPhrasesAndScenes();
+                }
+            }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {
+            }
+        });
+        stickerFontCard.addView(stickerFontSpinner, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(stickerFontCard, cardMarginParams());
 
         // Settings Card 3: Sender & Recipient Email Settings
         LinearLayout emailSettingsCard = createSectionCard("#FFFFFF", "#E5E8EB");
@@ -2750,7 +2878,10 @@ public class MainActivity extends AppCompatActivity {
         customMoodInput.addTextChangedListener(new SimpleWatcher() {
             @Override
             public void onChanged() {
-                refreshPromptIfAuto();
+                if (!isUpdatingPhrasesProgrammatically) {
+                    refreshPromptIfAuto();
+                    saveLastPhrasesAndScenes();
+                }
             }
         });
         LinearLayout.LayoutParams cmLp = new LinearLayout.LayoutParams(
@@ -2804,6 +2935,14 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(aiVibeInput, 12.5f);
         aiVibeInput.setPadding(dp(10), dp(8), dp(10), dp(8));
         aiVibeInput.setBackground(roundedBox(Color.WHITE, Color.parseColor("#93C5FD"), 1, 10));
+        aiVibeInput.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void onChanged() {
+                if (!isUpdatingPhrasesProgrammatically) {
+                    saveLastPhrasesAndScenes();
+                }
+            }
+        });
         vibeCard.addView(aiVibeInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -2852,6 +2991,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!selectedLanguageId.equals(lp.id)) {
                         selectedLanguageId = lp.id;
                         refreshLanguageTabsUi();
+                        refreshStickerFontSpinnerUi();
                         applyCurrentThemeAndLanguagePhrases();
                     }
                 }
@@ -3130,6 +3270,14 @@ public class MainActivity extends AppCompatActivity {
         setScaledSp(promptEditText, 11.5f);
         promptEditText.setPadding(dp(10), dp(8), dp(10), dp(8));
         promptEditText.setBackground(roundedBox(Color.parseColor("#F8FAFC"), COLOR_BORDER, 1, 10));
+        promptEditText.addTextChangedListener(new SimpleWatcher() {
+            @Override
+            public void onChanged() {
+                if (!isUpdatingPhrasesProgrammatically) {
+                    saveLastPhrasesAndScenes();
+                }
+            }
+        });
         LinearLayout.LayoutParams peLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         peLp.topMargin = dp(4);
@@ -4239,9 +4387,54 @@ public class MainActivity extends AppCompatActivity {
         return LANGUAGE_PRESETS.get(0);
     }
 
+    private List<StickerFontPreset> getFreeFontsForLanguage(String langId) {
+        if ("ko".equals(langId)) return KO_FREE_FONTS;
+        if ("ja".equals(langId)) return JA_FREE_FONTS;
+        return EN_FREE_FONTS;
+    }
+
+    private StickerFontPreset getSelectedStickerFontPreset() {
+        List<StickerFontPreset> list = getFreeFontsForLanguage(selectedLanguageId);
+        for (StickerFontPreset f : list) {
+            if (f.id.equals(selectedStickerFontId)) return f;
+        }
+        return list.get(0);
+    }
+
+    private void refreshStickerFontSpinnerUi() {
+        if (stickerFontSpinner == null || stickerFontAdapter == null) return;
+        List<StickerFontPreset> list = getFreeFontsForLanguage(selectedLanguageId);
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
+
+        isUpdatingFontSpinnerProgrammatically = true;
+        activeStickerFontLabels.clear();
+        int selIdx = 0;
+        for (int i = 0; i < list.size(); i++) {
+            activeStickerFontLabels.add(list.get(i).label);
+            if (list.get(i).id.equals(selectedStickerFontId)) {
+                selIdx = i;
+            }
+        }
+        stickerFontAdapter.notifyDataSetChanged();
+        stickerFontSpinner.setSelection(selIdx, false);
+        isUpdatingFontSpinnerProgrammatically = false;
+
+        if (stickerFontLangHintTv != null) {
+            LanguagePreset lp = getSelectedLanguagePreset();
+            stickerFontLangHintTv.setText(t(
+                    "현재 스티커 언어(" + lp.flag + " " + lp.label + ")에서 무료로 사용 가능한 폰트 스타일을 선택하세요.",
+                    "現在のスタンプ言語(" + lp.flag + " " + lp.label + ")で無料利用できるフォントスタイルを選択してください。",
+                    "Choose a free open-source font style for your current sticker language (" + lp.flag + " " + lp.label + ")."
+            ));
+        }
+    }
+
     private void refreshPromptIfAuto() {
         if (autoPromptCheckBox != null && autoPromptCheckBox.isChecked()) {
+            isUpdatingPhrasesProgrammatically = true;
             promptEditText.setText(buildStickerPromptLocally());
+            isUpdatingPhrasesProgrammatically = false;
         }
     }
 
@@ -4321,7 +4514,7 @@ public class MainActivity extends AppCompatActivity {
                 + "1. 배경은 순수 흰색(#FFFFFF)으로 하고, 격자 선 없이 충분한 흰색 여백을 두어 미니멀한 메신저 스티커 미리보기 레이아웃으로 구성해줘.\n"
                 + layoutRule2
                 + "3. 각 이모티콘의 문구는 반드시 캐릭터 머리 위쪽(상단 중앙)에 배치해줘.\n"
-                + "4. " + lang.fontInstruction + "\n"
+                + "4. " + getSelectedStickerFontPreset().promptInstruction + "\n"
                 + characterRule
                 + "6. 표정과 손동작은 크고 과장되게 표현하고, 하트·별·눈물·땀방울·충격선·불꽃·폭죽 같은 귀여운 효과를 넣어 감정이 한눈에 보이게 해줘.\n\n"
                 + "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
@@ -4593,11 +4786,27 @@ public class MainActivity extends AppCompatActivity {
                 sArr.put(sceneInputs[i] != null ? sceneInputs[i].getText().toString().trim() : "");
             }
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            prefs.edit()
+            SharedPreferences.Editor ed = prefs.edit()
                     .putString(KEY_LAST_PHRASES_JSON, pArr.toString())
                     .putString(KEY_LAST_SCENES_JSON, sArr.toString())
                     .putInt(KEY_LAST_STICKER_COUNT, selectedStickerCount)
-                    .apply();
+                    .putString(KEY_LAST_THEME_ID, selectedThemeId)
+                    .putString(KEY_LAST_MOOD_ID, selectedMoodId)
+                    .putString(KEY_LAST_SUBJECT_MODE, selectedSubjectMode)
+                    .putString(KEY_LAST_LANG_ID, selectedLanguageId);
+            if (promptEditText != null) {
+                ed.putString(KEY_LAST_MASTER_PROMPT, promptEditText.getText().toString());
+            }
+            if (autoPromptCheckBox != null) {
+                ed.putBoolean(KEY_LAST_AUTO_PROMPT, autoPromptCheckBox.isChecked());
+            }
+            if (aiVibeInput != null) {
+                ed.putString(KEY_LAST_VIBE_TEXT, aiVibeInput.getText().toString());
+            }
+            if (customMoodInput != null) {
+                ed.putString(KEY_LAST_CUSTOM_MOOD, customMoodInput.getText().toString());
+            }
+            ed.apply();
         } catch (Exception ignored) {
         }
     }
@@ -4605,11 +4814,34 @@ public class MainActivity extends AppCompatActivity {
     private void restoreLastPhrasesAndScenesIfPresent() {
         try {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            String pJson = prefs.getString(KEY_LAST_PHRASES_JSON, "");
-            String sJson = prefs.getString(KEY_LAST_SCENES_JSON, "");
-            if (pJson.isEmpty() && sJson.isEmpty()) return;
+            String savedTheme = prefs.getString(KEY_LAST_THEME_ID, "");
+            if (!savedTheme.isEmpty()) selectedThemeId = savedTheme;
+            String savedMood = prefs.getString(KEY_LAST_MOOD_ID, "");
+            if (!savedMood.isEmpty()) selectedMoodId = savedMood;
+            String savedSubj = prefs.getString(KEY_LAST_SUBJECT_MODE, "");
+            if (!savedSubj.isEmpty()) selectedSubjectMode = savedSubj;
+            String savedLang = prefs.getString(KEY_LAST_LANG_ID, "");
+            if ("ko".equals(savedLang) || "ja".equals(savedLang) || "en".equals(savedLang)) {
+                selectedLanguageId = savedLang;
+            }
+            selectedStickerFontId = prefs.getString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, "default");
 
             isUpdatingPhrasesProgrammatically = true;
+            String savedVibe = prefs.getString(KEY_LAST_VIBE_TEXT, "");
+            if (aiVibeInput != null && !savedVibe.isEmpty()) {
+                aiVibeInput.setText(savedVibe);
+            }
+            String savedCustomMood = prefs.getString(KEY_LAST_CUSTOM_MOOD, "");
+            if (customMoodInput != null && !savedCustomMood.isEmpty()) {
+                customMoodInput.setText(savedCustomMood);
+            }
+            boolean savedAutoPrompt = prefs.getBoolean(KEY_LAST_AUTO_PROMPT, true);
+            if (autoPromptCheckBox != null) {
+                autoPromptCheckBox.setChecked(savedAutoPrompt);
+            }
+
+            String pJson = prefs.getString(KEY_LAST_PHRASES_JSON, "");
+            String sJson = prefs.getString(KEY_LAST_SCENES_JSON, "");
             if (!pJson.isEmpty()) {
                 JSONArray pArr = new JSONArray(pJson);
                 for (int i = 0; i < Math.min(15, pArr.length()); i++) {
@@ -4627,6 +4859,11 @@ public class MainActivity extends AppCompatActivity {
                         sceneInputs[i].setText(v);
                     }
                 }
+            }
+
+            String savedMasterPrompt = prefs.getString(KEY_LAST_MASTER_PROMPT, "");
+            if (promptEditText != null && !savedMasterPrompt.isEmpty()) {
+                promptEditText.setText(savedMasterPrompt);
             }
             isUpdatingPhrasesProgrammatically = false;
         } catch (Exception ignored) {
@@ -4785,14 +5022,18 @@ public class MainActivity extends AppCompatActivity {
         box.setPadding(dp(20), dp(14), dp(20), dp(8));
 
         TextView descTv = new TextView(this);
-        descTv.setText("현재 입력된 " + selectedStickerCount + "개의 출력 글자와 모습(포즈) 프롬프트를 저장하여 다음에 바로 불러와 재사용할 수 있습니다.");
+        descTv.setText(t(
+                "현재 입력된 " + selectedStickerCount + "개의 출력 글자·포즈·분위기·최종 프롬프트·폰트를 이름으로 저장해 다음에 바로 불러와 재사용할 수 있습니다.",
+                "現在入力中の" + selectedStickerCount + "個のセリフ・ポーズ・雰囲気・最終プロンプト・フォントに名前を付けて保存し、次回すぐ呼び出せます。",
+                "Save your current " + selectedStickerCount + " captions, poses, vibe, prompt, and font under a custom name to reload anytime."
+        ));
         setScaledSp(descTv, 12f);
         descTv.setTextColor(COLOR_TEXT_SUB);
         box.addView(descTv);
 
         final EditText nameEdit = new EditText(this);
-        nameEdit.setText(getSelectedThemeLabel() + " " + selectedStickerCount + "종 세트");
-        nameEdit.setHint("저장할 세트 이름 (예: 가족 낚시 3종)");
+        nameEdit.setText(getSelectedThemeLabel() + " " + selectedStickerCount);
+        nameEdit.setHint(t("저장할 세트 이름 (예: 가족 낚시 3종)", "保存するセット名（例：週末キャンプ3種）", "Preset name (e.g. Weekend Camping 3)"));
         nameEdit.setSingleLine(true);
         setScaledSp(nameEdit, 14f);
         nameEdit.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -4803,13 +5044,13 @@ public class MainActivity extends AppCompatActivity {
         box.addView(nameEdit, neLp);
 
         new AlertDialog.Builder(this)
-                .setTitle("💾 글자·모습 프롬프트 세트 저장")
+                .setTitle(t("💾 프롬프트 · 글자 세트 저장", "💾 プロンプト・セリフセット保存", "💾 Save Prompt & Caption Preset"))
                 .setView(box)
-                .setPositiveButton("저장", new DialogInterface.OnClickListener() {
+                .setPositiveButton(t("저장", "保存", "Save"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String name = nameEdit.getText().toString().trim();
-                        if (name.isEmpty()) name = "내 이모티콘 세트";
+                        if (name.isEmpty()) name = t("내 스티커 세트", "マイスタンプセット", "My Sticker Preset");
                         try {
                             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                             String existing = prefs.getString(KEY_SAVED_PRESETS_JSON, "[]");
@@ -4822,6 +5063,11 @@ public class MainActivity extends AppCompatActivity {
                             item.put("moodId", selectedMoodId);
                             item.put("subjectMode", selectedSubjectMode);
                             item.put("langId", selectedLanguageId);
+                            item.put("fontId", selectedStickerFontId);
+                            item.put("vibeText", aiVibeInput != null ? aiVibeInput.getText().toString().trim() : "");
+                            item.put("customMood", customMoodInput != null ? customMoodInput.getText().toString().trim() : "");
+                            item.put("masterPrompt", promptEditText != null ? promptEditText.getText().toString() : "");
+                            item.put("autoPrompt", autoPromptCheckBox == null || autoPromptCheckBox.isChecked());
 
                             JSONArray pArr = new JSONArray();
                             JSONArray sArr = new JSONArray();
@@ -4832,21 +5078,28 @@ public class MainActivity extends AppCompatActivity {
                             item.put("phrases", pArr);
                             item.put("scenes", sArr);
 
-                            // Put newest preset at the top
+                            // Put newest preset at the top (overwrite if same name exists)
                             JSONArray updated = new JSONArray();
                             updated.put(item);
                             for (int i = 0; i < arr.length(); i++) {
-                                updated.put(arr.get(i));
+                                JSONObject old = arr.optJSONObject(i);
+                                if (old != null && !name.equals(old.optString("name", ""))) {
+                                    updated.put(old);
+                                }
                             }
                             prefs.edit().putString(KEY_SAVED_PRESETS_JSON, updated.toString()).apply();
                             saveLastPhrasesAndScenes();
-                            Toast.makeText(MainActivity.this, "💾 '" + name + "' 세트가 저장되었습니다!", Toast.LENGTH_LONG).show();
+                            Toast.makeText(MainActivity.this,
+                                    t("💾 '" + name + "' 세트가 저장되었습니다!",
+                                      "💾 「" + name + "」を保存しました！",
+                                      "💾 Saved preset '" + name + "'!"),
+                                    Toast.LENGTH_LONG).show();
                         } catch (Exception e) {
-                            Toast.makeText(MainActivity.this, "저장 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(MainActivity.this, e.getMessage(), Toast.LENGTH_SHORT).show();
                         }
                     }
                 })
-                .setNegativeButton("취소", null)
+                .setNegativeButton(t("취소", "キャンセル", "Cancel"), null)
                 .show();
     }
 
@@ -4855,14 +5108,18 @@ public class MainActivity extends AppCompatActivity {
             final SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             final JSONArray arr = new JSONArray(prefs.getString(KEY_SAVED_PRESETS_JSON, "[]"));
             if (arr.length() == 0) {
-                Toast.makeText(this, "저장된 세트가 없습니다. 먼저 [💾 현재 글자·모습 저장]으로 저장해 주세요!", Toast.LENGTH_LONG).show();
+                Toast.makeText(this,
+                        t("저장된 세트가 없습니다. 먼저 [💾 현재 글자·모습 저장]으로 저장해 주세요!",
+                          "保存されたセットがありません。先に[💾 セットを保存]してください！",
+                          "No saved presets yet. Tap [💾 Save Preset] first!"),
+                        Toast.LENGTH_LONG).show();
                 return;
             }
 
             final String[] labels = new String[arr.length()];
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject obj = arr.getJSONObject(i);
-                String name = obj.optString("name", "세트 " + (i + 1));
+                String name = obj.optString("name", "Preset " + (i + 1));
                 int cnt = obj.optInt("count", 3);
                 JSONArray pArr = obj.optJSONArray("phrases");
                 String preview = "";
@@ -4870,26 +5127,30 @@ public class MainActivity extends AppCompatActivity {
                     preview = " (" + pArr.optString(0, "")
                             + (pArr.length() > 1 ? ", " + pArr.optString(1, "") : "") + "...)";
                 }
-                labels[i] = "📌 " + name + " [" + cnt + "종]" + preview;
+                labels[i] = "📌 " + name + " [" + cnt + "]" + preview;
             }
 
             new AlertDialog.Builder(this)
-                    .setTitle("📂 저장된 글자·모습 세트 불러오기")
+                    .setTitle(t("📂 저장된 프롬프트 세트 불러오기", "📂 保存済みセットを読み込む", "📂 Load Saved Preset"))
                     .setItems(labels, new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, final int which) {
                             try {
                                 final JSONObject chosen = arr.getJSONObject(which);
                                 new AlertDialog.Builder(MainActivity.this)
-                                        .setTitle(chosen.optString("name", "저장된 세트"))
-                                        .setMessage("이 세트의 출력 글자와 모습 프롬프트를 불러오시겠습니까?")
-                                        .setPositiveButton("불러오기", new DialogInterface.OnClickListener() {
+                                        .setTitle(chosen.optString("name", "Preset"))
+                                        .setMessage(t(
+                                                "이 세트의 출력 글자와 프롬프트를 불러오시겠습니까?",
+                                                "このセットのセリフとプロンプトを読み込みますか？",
+                                                "Load this preset's captions and prompts?"
+                                        ))
+                                        .setPositiveButton(t("불러오기", "読み込む", "Load"), new DialogInterface.OnClickListener() {
                                             @Override
                                             public void onClick(DialogInterface d, int w) {
                                                 applySavedPresetObject(chosen);
                                             }
                                         })
-                                        .setNeutralButton("삭제", new DialogInterface.OnClickListener() {
+                                        .setNeutralButton(t("삭제", "削除", "Delete"), new DialogInterface.OnClickListener() {
                                             @Override
                                             public void onClick(DialogInterface d, int w) {
                                                 try {
@@ -4898,21 +5159,23 @@ public class MainActivity extends AppCompatActivity {
                                                         if (k != which) filtered.put(arr.get(k));
                                                     }
                                                     prefs.edit().putString(KEY_SAVED_PRESETS_JSON, filtered.toString()).apply();
-                                                    Toast.makeText(MainActivity.this, "삭제되었습니다.", Toast.LENGTH_SHORT).show();
+                                                    Toast.makeText(MainActivity.this,
+                                                            t("삭제되었습니다.", "削除しました。", "Deleted."),
+                                                            Toast.LENGTH_SHORT).show();
                                                 } catch (Exception ignored) {
                                                 }
                                             }
                                         })
-                                        .setNegativeButton("취소", null)
+                                        .setNegativeButton(t("취소", "キャンセル", "Cancel"), null)
                                         .show();
                             } catch (Exception ignored) {
                             }
                         }
                     })
-                    .setNegativeButton("닫기", null)
+                    .setNegativeButton(t("닫기", "閉じる", "Close"), null)
                     .show();
         } catch (Exception e) {
-            Toast.makeText(this, "불러오기 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -4922,7 +5185,15 @@ public class MainActivity extends AppCompatActivity {
             selectedThemeId = obj.optString("themeId", selectedThemeId);
             selectedMoodId = obj.optString("moodId", selectedMoodId);
             selectedSubjectMode = obj.optString("subjectMode", selectedSubjectMode);
-            selectedLanguageId = obj.optString("langId", selectedLanguageId);
+            String presetLang = obj.optString("langId", selectedLanguageId);
+            if ("ko".equals(presetLang) || "ja".equals(presetLang) || "en".equals(presetLang)) {
+                selectedLanguageId = presetLang;
+            }
+            String presetFont = obj.optString("fontId", "default");
+            selectedStickerFontId = presetFont;
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_STICKER_FONT_PREFIX + selectedLanguageId, selectedStickerFontId)
+                    .apply();
 
             JSONArray pArr = obj.optJSONArray("phrases");
             JSONArray sArr = obj.optJSONArray("scenes");
@@ -4938,6 +5209,20 @@ public class MainActivity extends AppCompatActivity {
                     sceneInputs[i].setText(sArr.optString(i, ""));
                 }
             }
+            if (aiVibeInput != null) {
+                aiVibeInput.setText(obj.optString("vibeText", ""));
+            }
+            if (customMoodInput != null) {
+                customMoodInput.setText(obj.optString("customMood", ""));
+            }
+            boolean autoP = obj.optBoolean("autoPrompt", true);
+            if (autoPromptCheckBox != null) {
+                autoPromptCheckBox.setChecked(autoP);
+            }
+            String savedPrompt = obj.optString("masterPrompt", "");
+            if (promptEditText != null && !savedPrompt.isEmpty()) {
+                promptEditText.setText(savedPrompt);
+            }
             isUpdatingPhrasesProgrammatically = false;
 
             refreshMoodSelectionUi();
@@ -4949,17 +5234,24 @@ public class MainActivity extends AppCompatActivity {
                 gymWorkoutContainer.setVisibility("gym".equals(selectedThemeId) ? View.VISIBLE : View.GONE);
             }
             refreshLanguageTabsUi();
+            refreshStickerFontSpinnerUi();
             refreshStickerCountUi();
             refreshSubjectModeUi();
             rebuildPhrasesGridColumns();
             refreshBottomBarForTab(currentTab);
-            refreshPromptIfAuto();
+            if (autoP) {
+                refreshPromptIfAuto();
+            }
             saveLastPhrasesAndScenes();
 
-            Toast.makeText(this, "📂 '" + obj.optString("name", "세트") + "' 불러오기 완료!", Toast.LENGTH_LONG).show();
+            Toast.makeText(this,
+                    t("📂 '" + obj.optString("name", "세트") + "' 불러오기 완료!",
+                      "📂 「" + obj.optString("name", "セット") + "」を読み込みました！",
+                      "📂 Loaded preset '" + obj.optString("name", "Preset") + "'!"),
+                    Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             isUpdatingPhrasesProgrammatically = false;
-            Toast.makeText(this, "적용 오류: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
 
