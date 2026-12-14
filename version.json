@@ -1,9 +1,9 @@
 {
-  "latestVersionCode": 29,
-  "latestVersionName": "7.3",
-  "versionCode": 29,
-  "versionName": "7.3",
-  "releaseNotes": "v7.3: Android 17 단말기 안정화 — 스티커 폰트 설정 기능 및 내장 TTF 파일(13종) 완전 제거(폰트 설정 이전의 안정적인 AI 자동 글씨 방식으로 복귀), APK 용량 대폭 경량화(약 5MB), 사진 자르기·인물 선택·진단 로그 유지",
+  "latestVersionCode": 30,
+  "latestVersionName": "7.4",
+  "versionCode": 30,
+  "versionName": "7.4",
+  "releaseNotes": "v7.4: Android 16/17 네이티브 SIGSEGV(reason=5, status=11) 근본 해결 — 불안정한 ML Kit Subject Segmentation 베타 모듈 완전 제거 + 학교안심 떡볶이체 포함 무료 TTF 폰트 13종 및 실시간 폰트 전환 기능 완전 복원!",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio"
 }

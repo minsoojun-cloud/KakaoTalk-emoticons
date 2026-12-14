@@ -15,11 +15,6 @@ import com.google.mlkit.vision.face.Face;
 import com.google.mlkit.vision.face.FaceDetection;
 import com.google.mlkit.vision.face.FaceDetector;
 import com.google.mlkit.vision.face.FaceDetectorOptions;
-import com.google.mlkit.vision.segmentation.subject.Subject;
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation;
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmentationResult;
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter;
-import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -624,115 +619,10 @@ public class OnDeviceStickerEngine {
     }
 
     public static Bitmap replaceBackgroundWithWhiteOnDevice(Bitmap step1Img, boolean keepAllPeople) {
-        if (step1Img == null) return null;
-
-        // Google ML Kit Subject Segmentation (Play Services thin model: zero APK bloat, 100% free & on-device)
-        Bitmap subjectResult = tryMlKitSubjectSegmentation(step1Img, keepAllPeople);
-        if (subjectResult != null && hasMeaningfulForeground(subjectResult)) {
-            return subjectResult;
-        }
-
-        // Fallback: Return cropped original with zero API cost
+        // Safe pass-through: avoids play-services-mlkit-subject-segmentation:16.0.0-beta1 native SIGSEGV
+        // on Android 16/17 MTE devices. Gemini natively outputs pure #FFFFFF sticker sheets at $0 extra cost,
+        // and transparent PNG export uses pure Java BFS flood-fill (removeOuterWhiteToTransparent).
         return step1Img;
-    }
-
-    private static Bitmap tryMlKitSubjectSegmentation(Bitmap src, boolean keepAllPeople) {
-        SubjectSegmenter segmenter = null;
-        try {
-            SubjectSegmenterOptions.Builder optBuilder = new SubjectSegmenterOptions.Builder()
-                    .enableForegroundBitmap();
-            if (!keepAllPeople) {
-                SubjectSegmenterOptions.SubjectResultOptions multiOpt =
-                        new SubjectSegmenterOptions.SubjectResultOptions.Builder()
-                                .enableSubjectBitmap()
-                                .build();
-                optBuilder.enableMultipleSubjects(multiOpt);
-            }
-
-            segmenter = SubjectSegmentation.getClient(optBuilder.build());
-            InputImage inputImage = InputImage.fromBitmap(src, 0);
-            SubjectSegmentationResult result = Tasks.await(segmenter.process(inputImage), 15, TimeUnit.SECONDS);
-            if (result == null) return null;
-
-            int w = src.getWidth();
-            int h = src.getHeight();
-            Bitmap whiteOut = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(whiteOut);
-            canvas.drawColor(Color.WHITE);
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-            if (!keepAllPeople) {
-                List<Subject> subjects = result.getSubjects();
-                if (subjects != null && !subjects.isEmpty()) {
-                    Subject best = pickMainCenterSubject(subjects, w, h);
-                    if (best != null && best.getBitmap() != null) {
-                        canvas.drawBitmap(best.getBitmap(), best.getStartX(), best.getStartY(), paint);
-                        return whiteOut;
-                    }
-                }
-            }
-
-            Bitmap fg = result.getForegroundBitmap();
-            if (fg != null) {
-                canvas.drawBitmap(fg, 0f, 0f, paint);
-                return whiteOut;
-            }
-            return null;
-        } catch (Throwable ignored) {
-            return null;
-        } finally {
-            if (segmenter != null) {
-                try {
-                    segmenter.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    private static Subject pickMainCenterSubject(List<Subject> subjects, int imgW, int imgH) {
-        Subject best = null;
-        double bestScore = -1.0;
-        double cx = imgW * 0.5;
-        double cy = imgH * 0.5;
-        double maxDist = Math.hypot(cx, cy);
-        if (maxDist <= 0.0) maxDist = 1.0;
-
-        for (Subject s : subjects) {
-            if (s == null || s.getBitmap() == null) continue;
-            double area = (double) Math.max(1, s.getWidth()) * (double) Math.max(1, s.getHeight());
-            double scx = s.getStartX() + s.getWidth() * 0.5;
-            double scy = s.getStartY() + s.getHeight() * 0.5;
-            double normDist = Math.hypot(scx - cx, scy - cy) / maxDist;
-            // Prefer large subject close to the center of the photo
-            double score = area * (1.25 - 0.75 * Math.min(1.0, normDist));
-            if (score > bestScore) {
-                bestScore = score;
-                best = s;
-            }
-        }
-        return best;
-    }
-
-    private static boolean hasMeaningfulForeground(Bitmap bmp) {
-        if (bmp == null) return false;
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        if (w <= 0 || h <= 0) return false;
-        int stepX = Math.max(1, w / 48);
-        int stepY = Math.max(1, h / 48);
-        int total = 0;
-        int nonWhite = 0;
-        for (int y = 0; y < h; y += stepY) {
-            for (int x = 0; x < w; x += stepX) {
-                int c = bmp.getPixel(x, y);
-                total++;
-                if (Color.red(c) < 245 || Color.green(c) < 245 || Color.blue(c) < 245) {
-                    nonWhite++;
-                }
-            }
-        }
-        return total > 0 && ((double) nonWhite / (double) total) >= 0.015;
     }
 
     public static class DetectedSubject {
@@ -757,15 +647,10 @@ public class OnDeviceStickerEngine {
     }
 
     /**
-     * Detects individual people by FACE FIRST using ML Kit Face Detection (separates people standing
-     * shoulder-to-shoulder cleanly!), with Subject Segmentation fallback for non-human subjects (pets).
+     * Detects individual people by FACE using stable ML Kit Face Detection (17.1.0 GA).
      */
     public static List<DetectedSubject> detectSubjectsOnDevice(Bitmap src) {
-        List<DetectedSubject> faceResults = detectFacesAsSubjectsOnDevice(src);
-        if (!faceResults.isEmpty()) {
-            return faceResults;
-        }
-        return detectConnectedSubjectsFallback(src);
+        return detectFacesAsSubjectsOnDevice(src);
     }
 
     private static List<DetectedSubject> detectFacesAsSubjectsOnDevice(Bitmap src) {
@@ -853,62 +738,6 @@ public class OnDeviceStickerEngine {
             if (detector != null) {
                 try {
                     detector.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        return out;
-    }
-
-    private static List<DetectedSubject> detectConnectedSubjectsFallback(Bitmap src) {
-        List<DetectedSubject> out = new ArrayList<>();
-        if (src == null) return out;
-        SubjectSegmenter segmenter = null;
-        try {
-            SubjectSegmenterOptions.SubjectResultOptions multiOpt =
-                    new SubjectSegmenterOptions.SubjectResultOptions.Builder()
-                            .enableSubjectBitmap()
-                            .build();
-            SubjectSegmenterOptions options = new SubjectSegmenterOptions.Builder()
-                    .enableMultipleSubjects(multiOpt)
-                    .build();
-            segmenter = SubjectSegmentation.getClient(options);
-            InputImage inputImage = InputImage.fromBitmap(src, 0);
-            SubjectSegmentationResult result = Tasks.await(segmenter.process(inputImage), 15, TimeUnit.SECONDS);
-            if (result == null || result.getSubjects() == null) return out;
-
-            double totalArea = (double) src.getWidth() * (double) src.getHeight();
-            List<Subject> valid = new ArrayList<>();
-            for (Subject s : result.getSubjects()) {
-                if (s == null || s.getBitmap() == null) continue;
-                double area = (double) s.getWidth() * (double) s.getHeight();
-                if (area >= totalArea * 0.015) {
-                    valid.add(s);
-                }
-            }
-            valid.sort((a, b) -> Integer.compare(a.getStartX(), b.getStartX()));
-
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            for (int i = 0; i < valid.size(); i++) {
-                Subject s = valid.get(i);
-                Bitmap cut = s.getBitmap();
-                int thumbSize = 220;
-                Bitmap thumb = Bitmap.createBitmap(thumbSize, thumbSize, Bitmap.Config.RGB_565);
-                Canvas c = new Canvas(thumb);
-                c.drawColor(Color.WHITE);
-                int side = Math.max(cut.getWidth(), cut.getHeight());
-                float scale = (float) (thumbSize - 16) / (float) Math.max(1, side);
-                int dw = Math.max(1, Math.round(cut.getWidth() * scale));
-                int dh = Math.max(1, Math.round(cut.getHeight() * scale));
-                c.drawBitmap(cut, null, new Rect((thumbSize - dw) / 2, (thumbSize - dh) / 2,
-                        (thumbSize - dw) / 2 + dw, (thumbSize - dh) / 2 + dh), paint);
-                out.add(new DetectedSubject(i + 1, s.getStartX(), s.getStartY(), s.getWidth(), s.getHeight(), cut, thumb));
-            }
-        } catch (Throwable ignored) {
-        } finally {
-            if (segmenter != null) {
-                try {
-                    segmenter.close();
                 } catch (Throwable ignored) {
                 }
             }
