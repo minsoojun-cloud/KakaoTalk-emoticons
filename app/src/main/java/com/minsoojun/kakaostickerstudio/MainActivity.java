@@ -449,6 +449,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private static final List<StickerFontPreset> KO_FREE_FONTS = Arrays.asList(
+            new StickerFontPreset("tteokbokki", "학교안심 떡볶이체 (KERIS · 실제 TTF 적용)", "fonts/HakgyoansimTteokbokkiB.ttf", ""),
             new StickerFontPreset("bm_jua", "배달의민족 주아체 (BM JUA · 실제 TTF 적용)", "fonts/Jua-Regular.ttf", ""),
             new StickerFontPreset("bm_dohyeon", "배달의민족 도현체 (BM DOHYEON · 실제 TTF 적용)", "fonts/DoHyeon-Regular.ttf", ""),
             new StickerFontPreset("nanum_pen", "나눔손글씨 펜 (Nanum Pen · 실제 TTF 적용)", "fonts/NanumPenScript-Regular.ttf", ""),
@@ -889,9 +890,9 @@ public class MainActivity extends AppCompatActivity {
         titleTv.setTypeface(Typeface.DEFAULT_BOLD);
         TextView subTv = new TextView(this);
         subTv.setText(t(
-                "단계별 탭 마법사 · v7.0 (실제 무료 TTF 폰트 적용)",
-                "ステップウィザード · v7.0 (実TTF無料フォント適用)",
-                "Step Wizard · v7.0 (Real Free TTF Fonts)"
+                "단계별 탭 마법사 · v7.1 (실제 무료 TTF 폰트 적용)",
+                "ステップウィザード · v7.1 (実TTF無料フォント適用)",
+                "Step Wizard · v7.1 (Real Free TTF Fonts)"
         ));
         subTv.setTextColor(Color.parseColor("#DBEAFE"));
         setScaledSp(subTv, 10.5f);

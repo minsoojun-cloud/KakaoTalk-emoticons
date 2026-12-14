@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 26,
-  "latestVersionName": "7.0",
-  "releaseNotes": "• 🔤 실제 무료 TTF 폰트 12종 앱 내장 & 온디바이스 정밀 글자 합성 도입 (주아체·도현체·나눔손글씨 펜·검은고딕 / 일본어 4종 / 영어 4종 — 선택한 폰트 100% 정확 반영 & 글자 깨짐 0%)\n• ⚡ 결과 화면에서 API 추가 비용 없이 폰트만 즉시 바꿔보는 [🔤 폰트 즉시 변경(무료)] 버튼 추가",
+  "latestVersionCode": 27,
+  "latestVersionName": "7.1",
+  "releaseNotes": "• 🔤 한국어 무료 TTF 폰트 [학교안심 떡볶이체 (KERIS · SIL OFL)] 신규 추가\n• 설정 및 결과 화면 [🔤 스티커 폰트 즉시 변경]에서 바로 선택 및 오프라인 즉시 적용 가능",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56?resourcekey=0-oh022pCQ9Q5c8WKEj4EyJA"
 }
