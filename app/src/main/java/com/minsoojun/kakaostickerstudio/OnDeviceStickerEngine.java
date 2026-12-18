@@ -179,6 +179,7 @@ public class OnDeviceStickerEngine {
         public final String bgMode;
         public final int stickerSize;
         public final String usedModel;
+        public final boolean emojiMode;
 
         public SliceResult(
                 byte[] rawSheetPngBytes,
@@ -188,6 +189,18 @@ public class OnDeviceStickerEngine {
                 String bgMode,
                 int stickerSize,
                 String usedModel) {
+            this(rawSheetPngBytes, displaySheetPngBytes, stickers, zipBytes, bgMode, stickerSize, usedModel, false);
+        }
+
+        public SliceResult(
+                byte[] rawSheetPngBytes,
+                byte[] displaySheetPngBytes,
+                List<SlicedSticker> stickers,
+                byte[] zipBytes,
+                String bgMode,
+                int stickerSize,
+                String usedModel,
+                boolean emojiMode) {
             this.rawSheetPngBytes = rawSheetPngBytes;
             this.displaySheetPngBytes = displaySheetPngBytes;
             this.sheetDataUrl = "";
@@ -196,6 +209,7 @@ public class OnDeviceStickerEngine {
             this.bgMode = bgMode;
             this.stickerSize = stickerSize;
             this.usedModel = usedModel;
+            this.emojiMode = emojiMode;
         }
     }
 
@@ -978,10 +992,25 @@ public class OnDeviceStickerEngine {
             int rows,
             int stickerCount,
             Typeface captionTypeface) throws Exception {
+        return sliceStickerSheet(sheetRgb, phrases, bgMode, stickerSize, usedModel, cols, rows, stickerCount, captionTypeface, false);
+    }
+
+    public static SliceResult sliceStickerSheet(
+            Bitmap sheetRgb,
+            List<String> phrases,
+            String bgMode,
+            int stickerSize,
+            String usedModel,
+            int cols,
+            int rows,
+            int stickerCount,
+            Typeface captionTypeface,
+            boolean emojiMode) throws Exception {
 
         int safeCols = Math.max(1, cols);
         int safeRows = Math.max(1, rows);
         int safeCount = Math.max(1, Math.min(safeCols * safeRows, stickerCount));
+        int effectiveSize = emojiMode ? Math.max(64, stickerSize) : stickerSize;
 
         Bitmap cleaned = cleanOuterBorders(sheetRgb);
         int w = cleaned.getWidth();
@@ -1044,18 +1073,22 @@ public class OnDeviceStickerEngine {
                     if (charOnly != cell && !charOnly.isRecycled()) {
                         charOnly.recycle();
                     }
-                    squareSticker = (stickerSize == origDim)
+                    squareSticker = (effectiveSize == origDim)
                             ? originalSticker
-                            : Bitmap.createScaledBitmap(originalSticker, stickerSize, stickerSize, true);
+                            : Bitmap.createScaledBitmap(originalSticker, effectiveSize, effectiveSize, true);
                     renderedCellsForSheet.add(originalSticker);
                 } else {
                     originalSticker = extractOriginalCell(cell, transparent);
-                    squareSticker = fitCellToSquare(cell, stickerSize, transparent);
+                    squareSticker = fitCellToSquare(cell, effectiveSize, transparent, emojiMode ? 0.94f : 0.88f);
                 }
 
                 String safePhrase = sanitizeFilename(phrase);
-                String fname = String.format("%02d_%s.png", idx + 1, safePhrase);
-                byte[] sBytes = bitmapToPngBytes(squareSticker);
+                String fname = emojiMode
+                        ? String.format("emoji_%02d_%s.png", idx + 1, safePhrase)
+                        : String.format("%02d_%s.png", idx + 1, safePhrase);
+                byte[] sBytes = emojiMode
+                        ? encodeEmojiUnder256Kb(squareSticker)
+                        : bitmapToPngBytes(squareSticker);
                 byte[] origBytes = bitmapToPngBytes(originalSticker);
                 int origW = originalSticker.getWidth();
                 int origH = originalSticker.getHeight();
@@ -1110,9 +1143,35 @@ public class OnDeviceStickerEngine {
                 stickers,
                 zipBytes,
                 transparent ? "transparent" : "white",
-                stickerSize,
-                usedModel != null ? usedModel : "gemini-nano-banana-3"
+                effectiveSize,
+                usedModel != null ? usedModel : "gemini-nano-banana-3",
+                emojiMode
         );
+    }
+
+    /**
+     * Guarantees Custom Emoji spec compliance: square >= 64x64px, strictly under 256KB (262,144 bytes).
+     */
+    private static byte[] encodeEmojiUnder256Kb(Bitmap squareBmp) {
+        final int MAX_BYTES = 250 * 1024; // Safe headroom under 256KB limit
+        byte[] bytes = bitmapToPngBytes(squareBmp);
+        if (bytes.length <= MAX_BYTES) {
+            return bytes;
+        }
+        int[] fallbackDims = new int[]{96, 80, 64};
+        for (int dim : fallbackDims) {
+            if (squareBmp.getWidth() <= dim) continue;
+            Bitmap smaller = Bitmap.createScaledBitmap(squareBmp, dim, dim, true);
+            byte[] candidate = bitmapToPngBytes(smaller);
+            if (smaller != squareBmp && !smaller.isRecycled()) {
+                smaller.recycle();
+            }
+            if (candidate.length <= MAX_BYTES) {
+                return candidate;
+            }
+            bytes = candidate;
+        }
+        return bytes;
     }
 
     private static final int[] CAPTION_PALETTE = new int[]{
@@ -1362,6 +1421,10 @@ public class OnDeviceStickerEngine {
     }
 
     private static Bitmap fitCellToSquare(Bitmap cellRgb, int targetSize, boolean transparent) {
+        return fitCellToSquare(cellRgb, targetSize, transparent, 0.88f);
+    }
+
+    private static Bitmap fitCellToSquare(Bitmap cellRgb, int targetSize, boolean transparent, float fillRatio) {
         int w = cellRgb.getWidth();
         int h = cellRgb.getHeight();
         int[] pixels = new int[w * h];
@@ -1402,7 +1465,7 @@ public class OnDeviceStickerEngine {
 
         int cw = content.getWidth();
         int ch = content.getHeight();
-        int usable = Math.max(16, Math.round(targetSize * 0.88f));
+        int usable = Math.max(16, Math.round(targetSize * fillRatio));
         float scale = Math.min((float) usable / (float) cw, (float) usable / (float) ch);
         int nw = Math.max(1, Math.round(cw * scale));
         int nh = Math.max(1, Math.round(ch * scale));

@@ -1,9 +1,9 @@
 {
-  "latestVersionCode": 30,
-  "latestVersionName": "7.4",
-  "versionCode": 30,
-  "versionName": "7.4",
-  "releaseNotes": "v7.4: Android 16/17 네이티브 SIGSEGV(reason=5, status=11) 근본 해결 — 불안정한 ML Kit Subject Segmentation 베타 모듈 완전 제거 + 학교안심 떡볶이체 포함 무료 TTF 폰트 13종 및 실시간 폰트 전환 기능 완전 복원!",
+  "latestVersionCode": 31,
+  "latestVersionName": "7.5",
+  "versionCode": 31,
+  "versionName": "7.5",
+  "releaseNotes": "v7.5: 😀 Emoji용 스티커 출력 옵션 추가 — Google Chat·Slack 커스텀 이모지로 바로 등록 가능한 규격(128×128px 정사각형 · ≥64px · 256KB 이하 자동 보장 · 투명 PNG · 94% 꽉 찬 프레이밍) 완벽 지원!",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio"
 }

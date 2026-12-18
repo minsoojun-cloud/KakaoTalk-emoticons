@@ -114,6 +114,7 @@ public class MainActivity extends AppCompatActivity {
     private static final String KEY_DEFAULT_EMAIL = "default_recipient_email";
     private static final String KEY_DEFAULT_BG = "default_bg_mode";
     private static final String KEY_DEFAULT_SIZE = "default_sticker_size";
+    private static final String KEY_DEFAULT_EMOJI_MODE = "default_emoji_mode";
     private static final String KEY_LAST_PHRASES_JSON = "last_phrases_json";
     private static final String KEY_LAST_SCENES_JSON = "last_scenes_json";
     private static final String KEY_LAST_MASTER_PROMPT = "last_master_prompt";
@@ -508,6 +509,8 @@ public class MainActivity extends AppCompatActivity {
     private String selectedLanguageId = "ko";
     private String selectedBgMode = "white";
     private int selectedStickerSize = 108;
+    private boolean selectedEmojiMode = false;
+    private LinearLayout emojiModeCard;
     private int selectedStickerCount = 3; // Default 3 (range 1..15)
     private String selectedSubjectMode = "single"; // "single" (default: 1 person) or "all" (all people in photo)
     private byte[] selectedPhotoBytes = null;
@@ -3404,6 +3407,7 @@ public class MainActivity extends AppCompatActivity {
             sBtn.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    selectedEmojiMode = false;
                     selectedStickerSize = sz;
                     refreshSizeBtnUi();
                 }
@@ -3414,6 +3418,35 @@ public class MainActivity extends AppCompatActivity {
             sizeBtnViews.put(sz, sBtn);
         }
         bgCard.addView(sizeRow, srLp);
+
+        // Custom Emoji-Ready Sticker Output Option (Google Chat / Slack spec: Square >=64x64px, <256KB PNG)
+        emojiModeCard = createBgOptionCard(
+                t("😀 Emoji용 스티커 (128×128px · 256KB 이하 PNG)",
+                  "😀 絵文字用スタンプ (128×128px · 256KB以下 PNG)",
+                  "😀 Emoji-Ready Sticker (128×128px · <256KB PNG)"),
+                t("Google Chat · Slack 이모지로 바로 등록 가능한 스티커 출력 (정사각형 ≥64px · 256KB 미만 · 투명 PNG 자동 적용)",
+                  "Google Chat・Slackの絵文字として登録できるスタンプ出力（正方形 ≥64px・256KB未満・透過PNG自動設定）",
+                  "Sticker formatted for Google Chat / Slack custom emoji (Square ≥64×64px, <256KB PNG, auto-transparent)"),
+                false);
+        emojiModeCard.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                selectedEmojiMode = true;
+                selectedStickerSize = 128;
+                selectedBgMode = "transparent";
+                refreshBgOptionUi();
+                refreshSizeBtnUi();
+                Toast.makeText(MainActivity.this,
+                        t("😀 Emoji용 스티커 출력 선택됨 (128×128px · ≤256KB · 투명 PNG)",
+                          "😀 絵文字用スタンプ出力を選択しました (128×128px · 256KB以下 · 透過PNG)",
+                          "😀 Emoji-Ready output selected (128×128px · <256KB · Transparent PNG)"),
+                        Toast.LENGTH_SHORT).show();
+            }
+        });
+        LinearLayout.LayoutParams emLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        emLp.topMargin = dp(8);
+        bgCard.addView(emojiModeCard, emLp);
 
         TextView emailLabel = new TextView(this);
         emailLabel.setText(t("📧 완성물 수신 이메일 주소", "📧 完成物の送信先メールアドレス", "📧 Recipient Email Address"));
@@ -4428,7 +4461,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshSizeBtnUi() {
         for (Map.Entry<Integer, TextView> entry : sizeBtnViews.entrySet()) {
-            boolean active = entry.getKey() == selectedStickerSize;
+            boolean active = !selectedEmojiMode && entry.getKey() == selectedStickerSize;
             TextView tv = entry.getValue();
             tv.setTextColor(active ? COLOR_KAKAO_YELLOW : COLOR_TEXT_MAIN);
             tv.setBackground(roundedBox(
@@ -4436,6 +4469,13 @@ public class MainActivity extends AppCompatActivity {
                     active ? COLOR_KAKAO_BROWN : COLOR_BORDER,
                     1,
                     8));
+        }
+        if (emojiModeCard != null) {
+            emojiModeCard.setBackground(roundedBox(
+                    selectedEmojiMode ? Color.parseColor("#EFF6FF") : Color.WHITE,
+                    selectedEmojiMode ? Color.parseColor("#2563EB") : COLOR_BORDER,
+                    selectedEmojiMode ? 2 : 1,
+                    12));
         }
     }
 
@@ -4790,7 +4830,8 @@ public class MainActivity extends AppCompatActivity {
             savedEmail = "";
         }
         selectedBgMode = prefs.getString(KEY_DEFAULT_BG, "white");
-        selectedStickerSize = prefs.getInt(KEY_DEFAULT_SIZE, 108);
+        selectedEmojiMode = prefs.getBoolean(KEY_DEFAULT_EMOJI_MODE, false);
+        selectedStickerSize = prefs.getInt(KEY_DEFAULT_SIZE, selectedEmojiMode ? 128 : 108);
 
         if (!savedKey.isEmpty()) {
             apiKeyInput.setText(savedKey);
@@ -5527,6 +5568,7 @@ public class MainActivity extends AppCompatActivity {
                 .putString(KEY_DEFAULT_EMAIL, defEmail)
                 .putString(KEY_DEFAULT_BG, selectedBgMode)
                 .putInt(KEY_DEFAULT_SIZE, selectedStickerSize)
+                .putBoolean(KEY_DEFAULT_EMOJI_MODE, selectedEmojiMode)
                 .apply();
     }
 
@@ -5630,7 +5672,8 @@ public class MainActivity extends AppCompatActivity {
                 ? buildStickerPromptLocally()
                 : promptEditText.getText().toString().trim();
         final String bgMode = selectedBgMode;
-        final int stickerSize = selectedStickerSize;
+        final boolean emojiMode = selectedEmojiMode;
+        final int stickerSize = emojiMode ? 128 : selectedStickerSize;
         final String recipientEmail = emailInput.getText().toString().trim();
         final String moodLabel = getLocalizedMoodLabel(getSelectedMoodPreset());
         final String langLabel = getSelectedLanguagePreset().label;
@@ -5679,7 +5722,7 @@ public class MainActivity extends AppCompatActivity {
                               "Slicing, processing background, and zipping on your device."));
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
                             sheetPair.bitmap, phrases, bgMode, stickerSize, sheetPair.model,
-                            gridDims[0], gridDims[1], stickerCount, preloadedCaptionTf);
+                            gridDims[0], gridDims[1], stickerCount, preloadedCaptionTf, emojiMode);
 
                     if (step2Bmp != null && step2Bmp != step1Bmp && !step2Bmp.isRecycled()) {
                         step2Bmp.recycle();
@@ -5699,7 +5742,9 @@ public class MainActivity extends AppCompatActivity {
                     lastSliceResult = sr;
                     finalizeRunBilling();
 
-                    final String zipName = "ai_stickers_" + stickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
+                    final String zipName = emojiMode
+                            ? ("ai_emojis_" + stickerCount + "pack_" + sr.stickerSize + "px_under256kb.zip")
+                            : ("ai_stickers_" + stickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip");
                     try {
                         writeBytesToDownloads(sr.zipBytes, "application/zip", zipName);
                     } catch (Throwable ignored) {
@@ -5761,11 +5806,15 @@ public class MainActivity extends AppCompatActivity {
             public void run() {
                 try {
                     int[] dims = OnDeviceStickerEngine.getGridDimensions(lastStickerCount);
+                    final boolean emojiMode = selectedEmojiMode;
+                    final int effSize = emojiMode ? 128 : selectedStickerSize;
                     final OnDeviceStickerEngine.SliceResult sr = OnDeviceStickerEngine.sliceStickerSheet(
-                            lastRawSheetBitmap, lastPhrases, newBgMode, selectedStickerSize, lastUsedModel,
-                            dims[0], dims[1], lastStickerCount, preloadedCaptionTf);
+                            lastRawSheetBitmap, lastPhrases, newBgMode, effSize, lastUsedModel,
+                            dims[0], dims[1], lastStickerCount, preloadedCaptionTf, emojiMode);
                     lastSliceResult = sr;
-                    final String zipName = "ai_stickers_" + lastStickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip";
+                    final String zipName = emojiMode
+                            ? ("ai_emojis_" + lastStickerCount + "pack_" + sr.stickerSize + "px_under256kb.zip")
+                            : ("ai_stickers_" + lastStickerCount + "pack_" + sr.bgMode + "_" + sr.stickerSize + "px.zip");
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -5813,7 +5862,8 @@ public class MainActivity extends AppCompatActivity {
             ));
         }
         boolean isTrans = "transparent".equalsIgnoreCase(sr.bgMode);
-        resultMetaBadge.setText((isTrans
+        String modePrefix = sr.emojiMode ? t("😀 Emoji용 · ≤256KB · ", "😀 絵文字用 · ≤256KB · ", "😀 Emoji-Ready · <256KB · ") : "";
+        resultMetaBadge.setText(modePrefix + (isTrans
                 ? t("투명 PNG", "透過PNG", "Transparent PNG")
                 : t("흰색 배경", "白背景", "White BG")) + " · " + sr.stickerSize + "px");
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -6040,7 +6090,7 @@ public class MainActivity extends AppCompatActivity {
             public void run() {
                 OnDeviceStickerEngine.SlicedSticker st = sr.stickers.get(curIdx[0]);
                 titleTv.setText("#" + st.index + "  " + st.phrase);
-                metaTv.setText("원본 해상도: " + st.originalWidth + "×" + st.originalHeight + " px  ·  출력 설정: " + sr.stickerSize + "×" + sr.stickerSize + " px");
+                metaTv.setText("원본 해상도: " + st.originalWidth + "×" + st.originalHeight + " px  ·  출력 설정: " + sr.stickerSize + "×" + sr.stickerSize + " px (" + st.sizeKb + " KB)" + (sr.emojiMode ? " · 😀 Emoji 규격(≤256KB)" : ""));
                 counterTv.setText((curIdx[0] + 1) + " / " + sr.stickers.size());
                 Bitmap origBmp = BitmapFactory.decodeByteArray(st.originalPngBytes, 0, st.originalPngBytes.length);
                 origImageView.setImageBitmap(origBmp);
