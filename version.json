@@ -1,9 +1,9 @@
 {
-  "latestVersionCode": 31,
-  "latestVersionName": "7.5",
-  "versionCode": 31,
-  "versionName": "7.5",
-  "releaseNotes": "v7.5: 😀 Emoji용 스티커 출력 옵션 추가 — Google Chat·Slack 커스텀 이모지로 바로 등록 가능한 규격(128×128px 정사각형 · ≥64px · 256KB 이하 자동 보장 · 투명 PNG · 94% 꽉 찬 프레이밍) 완벽 지원!",
+  "latestVersionCode": 32,
+  "latestVersionName": "7.6",
+  "versionCode": 32,
+  "versionName": "7.6",
+  "releaseNotes": "v7.6: 😀 Emoji용 스티커 모드 프레이밍 강제 — 몸체·어깨·전신을 제외하고 칸에 꽉 차는 큰 얼굴(필요 시 손 제스처만) 중심으로 생성되도록 프롬프트 자동 강제!",
   "downloadUrl": "https://drive.google.com/drive/folders/1s2XkXUlTNyQTuBr3v-g1flY3Os29TP56",
   "playStoreUrl": "https://play.google.com/store/apps/details?id=com.minsoojun.kakaostickerstudio"
 }

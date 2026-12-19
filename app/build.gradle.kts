@@ -10,8 +10,8 @@ android {
         applicationId = "com.minsoojun.kakaostickerstudio"
         minSdk = 24
         targetSdk = 36
-        versionCode = 31
-        versionName = "7.5"
+        versionCode = 32
+        versionName = "7.6"
     }
 
     androidResources {

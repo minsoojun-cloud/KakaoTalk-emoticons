@@ -3410,6 +3410,7 @@ public class MainActivity extends AppCompatActivity {
                     selectedEmojiMode = false;
                     selectedStickerSize = sz;
                     refreshSizeBtnUi();
+                    refreshPromptIfAuto();
                 }
             });
             LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -3419,14 +3420,14 @@ public class MainActivity extends AppCompatActivity {
         }
         bgCard.addView(sizeRow, srLp);
 
-        // Custom Emoji-Ready Sticker Output Option (Google Chat / Slack spec: Square >=64x64px, <256KB PNG)
+        // Custom Emoji-Ready Sticker Output Option (Google Chat / Slack spec: Square >=64x64px, <256KB PNG, Face + optional Hands only)
         emojiModeCard = createBgOptionCard(
-                t("😀 Emoji용 스티커 (128×128px · 256KB 이하 PNG)",
-                  "😀 絵文字用スタンプ (128×128px · 256KB以下 PNG)",
-                  "😀 Emoji-Ready Sticker (128×128px · <256KB PNG)"),
-                t("Google Chat · Slack 이모지로 바로 등록 가능한 스티커 출력 (정사각형 ≥64px · 256KB 미만 · 투명 PNG 자동 적용)",
-                  "Google Chat・Slackの絵文字として登録できるスタンプ出力（正方形 ≥64px・256KB未満・透過PNG自動設定）",
-                  "Sticker formatted for Google Chat / Slack custom emoji (Square ≥64×64px, <256KB PNG, auto-transparent)"),
+                t("😀 Emoji용 스티커 (128×128px · 얼굴 중심 · ≤256KB)",
+                  "😀 絵文字用スタンプ (128×128px · 顔アップ · ≤256KB)",
+                  "😀 Emoji-Ready Sticker (128×128px · Face Only · <256KB)"),
+                t("몸체 제외 · 얼굴 크게(필요 시 손만) · 정사각형 ≥64px · 256KB 미만 · 투명 PNG 자동 적용",
+                  "体なし・顔アップ（必要時のみ手）・正方形 ≥64px・256KB未満・透過PNG自動設定",
+                  "No body · Big face (+ hands only if needed) · Square ≥64px · <256KB transparent PNG"),
                 false);
         emojiModeCard.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -3436,10 +3437,11 @@ public class MainActivity extends AppCompatActivity {
                 selectedBgMode = "transparent";
                 refreshBgOptionUi();
                 refreshSizeBtnUi();
+                refreshPromptIfAuto();
                 Toast.makeText(MainActivity.this,
-                        t("😀 Emoji용 스티커 출력 선택됨 (128×128px · ≤256KB · 투명 PNG)",
-                          "😀 絵文字用スタンプ出力を選択しました (128×128px · 256KB以下 · 透過PNG)",
-                          "😀 Emoji-Ready output selected (128×128px · <256KB · Transparent PNG)"),
+                        t("😀 Emoji용 출력 선택됨 (몸체 제외 · 얼굴/필요 시 손만 · 128px · ≤256KB)",
+                          "😀 絵文字用出力を選択しました（体なし・顔と必要時のみ手・128px・256KB以下）",
+                          "😀 Emoji-Ready selected (No body · Face + hands if needed · 128px · <256KB)"),
                         Toast.LENGTH_SHORT).show();
             }
         });
@@ -4770,9 +4772,16 @@ public class MainActivity extends AppCompatActivity {
                 ? "사진 속에 찍힌 모든 인물(전원)을 빠짐없이 함께 등장시켜줘. 각 이모티콘 칸마다 사진 속 모든 사람이 함께 어울려 문구에 맞는 표정과 포즈를 취하도록 구성해줘."
                 : "사진 속에 여러 명이 있더라도 중앙의 주인공 1명(단독 인물)만 캐릭터로 제작해줘.";
 
-        String characterRule = "real_face_bighead".equals(selectedMoodId)
-                ? "5. [핵심 - 실제 사진 얼굴(Photorealistic Face) 유지 + 프롬프트 맞춤 실제 표정 변화]: 얼굴 부분은 절대 애니메이션·만화·카툰 그림체로 그리지 말고, 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)을 그대로 유지하면서 " + n + "개 각 이모티콘의 문구와 상황 프롬프트에 맞게 실제 사람의 자연스러운 표정(활짝 웃기, 눈물 흘리며 웃기, 울상, 놀람, 윙크, 파이팅, 하품, 뿌듯한 미소 등)으로 생생하게 변화시켜줘. 얼굴은 실제 사진처럼 유지하고 몸통은 머리가 큰 귀여운 비율(약 1.8~2등신)로 포즈와 소품을 표현해줘. " + subjectRule + "\n"
-                : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, " + n + "개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘. " + subjectRule + "\n";
+        String characterRule;
+        if (selectedEmojiMode) {
+            characterRule = "real_face_bighead".equals(selectedMoodId)
+                    ? "5. [절대 엄수 — 이모지 전용 얼굴 클로즈업 (STRICTLY NO BODY, FACE + OPTIONAL HANDS ONLY)]: 몸통·어깨·상체·하체·팔다리·옷·전신은 절대 그리지 마세요! 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)만 칸을 가득 채울 정도로 큼직한 단독 얼굴(Big Face Close-Up)로 그리되, " + n + "개 각 칸의 문구와 감정에 맞게 실제 사람의 풍부하고 선명한 표정으로 변화시켜줘. 손(엄지척, 브이, 손인사, 하트, 주먹 파이팅 등)은 표정·제스처에 꼭 필요한 칸에만 얼굴 옆에 깔끔하게 띄워서 추가하고, 몸체는 절대 그리지 마세요. " + subjectRule + "\n"
+                    : "5. [절대 엄수 — 이모지 전용 얼굴 클로즈업 (STRICTLY NO BODY, FACE + OPTIONAL HANDS ONLY)]: 몸통·어깨·상체·하체·팔다리·옷·전신은 절대 그리지 마세요! 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 특징을 살린 동글동글한 2D SD 캐릭터의 '얼굴(머리)'만 칸을 가득 채우도록 큼직하게 클로즈업해서 그려줘. 손(엄지척, 브이, 손인사, 하트, 박수, 파이팅 등)은 감정을 표현하는 데 꼭 필요할 때만 얼굴 옆에 간결하게 추가하고, 몸체는 절대 그리지 마세요. 작은 이모지 크기(64~128px)에서도 표정이 한눈에 보이도록 눈·입 표정과 외곽선을 굵고 또렷하게 표현해줘. " + subjectRule + "\n";
+        } else {
+            characterRule = "real_face_bighead".equals(selectedMoodId)
+                    ? "5. [핵심 - 실제 사진 얼굴(Photorealistic Face) 유지 + 프롬프트 맞춤 실제 표정 변화]: 얼굴 부분은 절대 애니메이션·만화·카툰 그림체로 그리지 말고, 첨부한 사진 속 실제 사람의 얼굴(실제 사진 질감, 피부, 눈·코·입·윤곽·헤어스타일·안경/선글라스)을 그대로 유지하면서 " + n + "개 각 이모티콘의 문구와 상황 프롬프트에 맞게 실제 사람의 자연스러운 표정(활짝 웃기, 눈물 흘리며 웃기, 울상, 놀람, 윙크, 파이팅, 하품, 뿌듯한 미소 등)으로 생생하게 변화시켜줘. 얼굴은 실제 사진처럼 유지하고 몸통은 머리가 큰 귀여운 비율(약 1.8~2등신)로 포즈와 소품을 표현해줘. " + subjectRule + "\n"
+                    : "5. 캐릭터는 사진 속 인물의 헤어스타일, 안경/선글라스 유무, 얼굴 느낌, 의상 분위기를 살린 동글동글한 SD 캐릭터로 표현하고, " + n + "개 모두 같은 인물처럼 보이도록 얼굴형, 머리색, 헤어스타일, 피부톤, 그림체를 통일해줘. " + subjectRule + "\n";
+        }
 
         String layoutRule2 = (n == 1)
                 ? "2. 중앙에 정확히 1개의 독립된 이모티콘만 크게 배치해줘.\n"
@@ -4801,6 +4810,10 @@ public class MainActivity extends AppCompatActivity {
                 : "문구는 다음 " + n + "개를 각각 하나씩 넣어줘:\n" + quotedSb + "\n\n"
                 + "[" + cols + "열 x " + rows + "행 문구 및 상황·소품 구성 (총 " + n + "개, 중복 없이 정확히 아래 순서대로 배치)]\n";
 
+        String emojiFooter = selectedEmojiMode
+                ? "\n\n[이모지 프레이밍 최종 강제 규칙 — STRICTLY NO BODY]: 모든 칸에서 몸통·어깨·팔·다리·전신을 완전히 생략하고, 프레임에 꽉 차는 '큰 얼굴(Head/Face Close-Up)'만 그려줘. 손은 제스처에 꼭 필요할 때만 얼굴 옆에 단독으로 작게 추가해줘."
+                : "";
+
         return introLine
                 + moodDesc + "\n\n"
                 + "[필수 레이아웃 규칙 - 절대 엄수]\n"
@@ -4811,7 +4824,8 @@ public class MainActivity extends AppCompatActivity {
                 + "6. 표정과 손동작은 크고 과장되게 표현하고, 하트·별·눈물·땀방울·충격선·불꽃·폭죽 같은 귀여운 효과를 넣어 감정이 한눈에 보이게 해줘.\n\n"
                 + textListSection
                 + rowsSb + "\n\n"
-                + "각 칸에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 메신저 이모티콘 시트 느낌으로 완성해줘.";
+                + "각 칸에 맞는 감정, 제스처, 상황을 다르게 표현하고, 전체적으로 밝고 통일감 있는 고품질 메신저 이모티콘 시트 느낌으로 완성해줘."
+                + emojiFooter;
     }
 
     private void loadInitialFontScaleOnly() {
@@ -5668,11 +5682,14 @@ public class MainActivity extends AppCompatActivity {
         final boolean keepAllPeople = "all".equals(selectedSubjectMode);
         final List<String> allPhrases = getCurrentPhrasesList();
         final List<String> phrases = new ArrayList<>(allPhrases.subList(0, stickerCount));
-        final String prompt = promptEditText.getText().toString().trim().isEmpty()
+        final String rawPrompt = promptEditText.getText().toString().trim().isEmpty()
                 ? buildStickerPromptLocally()
                 : promptEditText.getText().toString().trim();
         final String bgMode = selectedBgMode;
         final boolean emojiMode = selectedEmojiMode;
+        final String prompt = (emojiMode && !rawPrompt.contains("STRICTLY NO BODY"))
+                ? (rawPrompt + "\n\n[이모지 프레이밍 강제 — STRICTLY NO BODY, FACE + OPTIONAL HANDS ONLY]: 몸통·어깨·상체·팔다리·전신은 절대 그리지 말고, 칸을 가득 채우는 '큰 얼굴'만 그리되 제스처에 꼭 필요할 때만 얼굴 옆에 손만 간결하게 추가해줘.")
+                : rawPrompt;
         final int stickerSize = emojiMode ? 128 : selectedStickerSize;
         final String recipientEmail = emailInput.getText().toString().trim();
         final String moodLabel = getLocalizedMoodLabel(getSelectedMoodPreset());
